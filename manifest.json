@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.7.1.0",
+        "changelog": "A film that is both in your library and in a Seerr list no longer shows up twice in the same row.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.7.1.0.zip",
+        "checksum": "fc1308fe8ee143c4186b038041f58b1e",
+        "timestamp": "2026-12-26T23:04:07Z"
+      },
+      {
         "version": "1.7.0.0",
         "changelog": "Top lists can be changed: administrators get an Edit button next to them to add, rename, reorder and delete lists. A list fills itself from rules (genre, years, language, rating) or holds the titles you choose, search for or paste. All lists are kept in one JSON file on the server.",
         "targetAbi": "12.0.0.0",

@@ -206,6 +206,11 @@
         });
     }
 
+    // Each title once: a film can come from the library and from Seerr, or be in the library as two copies.
+    function unique(cards, seen = new Set()) {
+        return cards.filter(c => { const k = c.tmdb ? keyOf(c.type, c.tmdb) : c.itemId; return !seen.has(k) && seen.add(k); });
+    }
+
     const shuffle = list => {
         const a = list.slice();
         for (let i = a.length - 1; i > 0; i--) {
@@ -217,7 +222,9 @@
 
     // Alternates owned and requestable titles; when one side runs out the other fills the row.
     function mix(owned, wanted) {
-        const out = [];
+        const out = [], seen = new Set();
+        owned = unique(owned, seen);
+        wanted = unique(wanted, seen);
         for (let i = 0; out.length < CONFIG.cardsPerRow && (i < owned.length || i < wanted.length); i++) {
             if (i < owned.length) out.push(owned[i]);
             if (i < wanted.length) out.push(wanted[i]);
@@ -875,7 +882,7 @@
             id: x.tmdb, mediaType: x.type, title: x.title, releaseDate: String(x.year || ''), posterPath: x.poster, backdropPath: x.backdrop, voteAverage: x.rating,
             genreIds: x.genres || [], originalLanguage: x.language, mediaInfo: { status: states.get(keyOf(x.type, x.tmdb)) || 0 }
         }, lib));
-        return { cards };
+        return { cards: unique(cards) };
     }
     const loadList = l => l.titles ? loadTitles(l.titles) : loadRule(l.rule, 7);
 
@@ -961,7 +968,7 @@
                 try {
                     const r = await load(n + 1);
                     n++;
-                    const fresh = r.cards.filter(c => { const k = c.tmdb ? keyOf(c.type, c.tmdb) : c.itemId; return !seen.has(k) && seen.add(k); });
+                    const fresh = unique(r.cards, seen);
                     grid.append(...fresh.map(c => cardEl(c, GRID)));
                     done = r.end || n >= 500;   // TMDB stops at page 500
                     note.textContent = done && !seen.size ? t('empty') : '';
