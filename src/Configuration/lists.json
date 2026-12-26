@@ -1,0 +1,13 @@
+[
+  { "preset": "topMovies", "ranked": true, "rule": { "media": "movie", "order": "best", "minVotes": 3000 } },
+  { "preset": "topShows", "ranked": true, "rule": { "media": "tv", "order": "best", "minVotes": 1000 } },
+  { "preset": "romanian", "rule": { "media": "movie", "order": "popular", "language": "ro" } },
+  { "preset": "popMovies", "rule": { "media": "movie", "order": "popular" } },
+  { "preset": "popShows", "rule": { "media": "tv", "order": "popular" } },
+  { "preset": "gems", "rule": { "media": "movie", "order": "best", "minVotes": 300, "maxVotes": 1500 } },
+  { "preset": "recent", "ranked": true, "rule": { "media": "movie", "order": "best", "minVotes": 1000, "from": 2020 } },
+  { "preset": "d2010", "ranked": true, "rule": { "media": "movie", "order": "best", "minVotes": 1500, "from": 2010, "to": 2019 } },
+  { "preset": "d2000", "ranked": true, "rule": { "media": "movie", "order": "best", "minVotes": 1500, "from": 2000, "to": 2009 } },
+  { "preset": "d1990", "ranked": true, "rule": { "media": "movie", "order": "best", "minVotes": 1500, "from": 1990, "to": 1999 } },
+  { "preset": "classics", "ranked": true, "rule": { "media": "movie", "order": "best", "minVotes": 800, "to": 1979 } }
+]

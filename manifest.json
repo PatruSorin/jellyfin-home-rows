@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.7.0.0",
+        "changelog": "Top lists can be changed: administrators get an Edit button next to them to add, rename, reorder and delete lists. A list fills itself from rules (genre, years, language, rating) or holds the titles you choose, search for or paste. All lists are kept in one JSON file on the server.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.7.0.0.zip",
+        "checksum": "bb3a0d3fac22c5e8d5d158843fb58780",
+        "timestamp": "2026-12-26T22:58:32Z"
+      },
+      {
         "version": "1.6.0.0",
         "changelog": "Much faster home page: rows appear at once and fill on their own, the content of your last visit is shown immediately and updated in the background, and posters load only when they are about to be seen.",
         "targetAbi": "12.0.0.0",

@@ -8,13 +8,14 @@ namespace Jellyfin.Plugin.HomeRows;
 
 [ApiController]
 [Route("HomeRows")]
-public class HomeRowsController(ArrClient arr) : ControllerBase
+public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
 {
     private const string Admin = "RequiresElevation";
     private const string Service = "{service:regex(^(radarr|sonarr)$)}";
 
     [HttpGet("app.js")]
     [HttpGet("requests.js")]
+    [HttpGet("lists.js")]
     [HttpGet("style.css")]
     [AllowAnonymous]
     public ActionResult Asset()
@@ -45,6 +46,21 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
             ["hideGenres"] = new JsonArray([.. hidden.Select(h => (JsonNode)h)])
         });
     }
+
+    /// <summary>The top lists, for any signed-in user.</summary>
+    [HttpGet("Lists")]
+    [Authorize]
+    public ActionResult Lists() => Json(store.Read());
+
+    [HttpPost("Lists")]
+    [Authorize(Policy = Admin)]
+    [RequestSizeLimit(4_000_000)]
+    public ActionResult SaveLists([FromBody] JsonObject request)
+        => Change(() => store.Save(request["lists"]?.DeepClone(), request["revision"]?.ToString()));
+
+    [HttpDelete("Lists")]
+    [Authorize(Policy = Admin)]
+    public ActionResult ResetLists([FromQuery] string revision) => Change(() => store.Reset(revision));
 
     [HttpGet("Requests")]
     [Authorize(Policy = Admin)]
@@ -437,6 +453,20 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
     {
         Response.Headers.CacheControl = "no-store";
         return Content(node.ToJsonString(), "application/json; charset=utf-8");
+    }
+
+    private ContentResult Change(Func<JsonObject> action)
+    {
+        try
+        {
+            return Json(action());
+        }
+        catch (ListException e)
+        {
+            var result = Json(new JsonObject { ["error"] = e.Message });
+            result.StatusCode = StatusCodes.Status400BadRequest;
+            return result;
+        }
     }
 
     private async Task<ActionResult> Run(Func<Task<JsonNode>> action)

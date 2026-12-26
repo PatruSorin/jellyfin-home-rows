@@ -11,6 +11,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<IStartupFilter, ScriptInjector>();
         serviceCollection.AddSingleton<ArrClient>();
+        serviceCollection.AddSingleton<ListStore>();
 
         // Redirects are not followed: .NET would send the API key header on to the new address.
         serviceCollection.AddHttpClient(ArrClient.HttpClientName)

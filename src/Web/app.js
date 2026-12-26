@@ -8,8 +8,6 @@
     const CONFIG = {
         genreRows: 8, becauseRows: 2, cardsPerRow: 20, hideGenres: [],
         minVotes: 100,           // skip obscure suggestions with fewer TMDB votes
-        topMovieVotes: 3000,     // minimum votes to enter the Top 100 movies
-        topShowVotes: 1000,      // minimum votes to enter the Top 100 shows
         imageBase: 'https://image.tmdb.org/t/p/w342', backdropBase: 'https://image.tmdb.org/t/p/w780'
     };
 
@@ -25,7 +23,7 @@
             gems: 'Hidden gems', recent: 'Best of the 2020s', d2010: 'Best of the 2010s', d2000: 'Best of the 2000s', d1990: 'Best of the 1990s', classics: 'Classics before 1980',
             waiting: '\u201c{0}\u201d is waiting for approval in Seerr.', added: 'Seerr did not pass \u201c{0}\u201d on, so it was added directly.', notAdded: '\u201c{0}\u201d is not being downloaded.',
             thinksHas: 'Seerr thinks \u201c{0}\u201d is already on the server, so it will not be downloaded. An administrator can add it.',
-            romanian: 'Romanian films', more: 'More', moreOf: 'More: {0}', openIn: 'Open in {0}'
+            romanian: 'Romanian films', more: 'More', moreOf: 'More: {0}', edit: 'Edit', openIn: 'Open in {0}'
         },
         ro: {
             trending: '\u00cen tendin\u021be acum', because: 'Pentru c\u0103 ai v\u0103zut {0}', lists: 'Topuri', request: 'Solicit\u0103',
@@ -38,7 +36,7 @@
             gems: 'Comori ascunse', recent: 'Cele mai bune din anii 2020', d2010: 'Cele mai bune din anii 2010', d2000: 'Cele mai bune din anii 2000', d1990: 'Cele mai bune din anii 1990', classics: 'Clasice de dinainte de 1980',
             waiting: '\u201e{0}\u201d a\u0219teapt\u0103 aprobarea \u00een Seerr.', added: 'Seerr nu a trimis mai departe \u201e{0}\u201d, a\u0219a c\u0103 a fost ad\u0103ugat direct.', notAdded: '\u201e{0}\u201d nu se descarc\u0103.',
             thinksHas: 'Seerr crede c\u0103 \u201e{0}\u201d este deja pe server, deci nu va fi desc\u0103rcat. \u00cel poate ad\u0103uga un administrator.',
-            romanian: 'Filme rom\u00e2ne\u0219ti', more: 'Mai multe', moreOf: 'Mai multe: {0}', openIn: 'Deschide \u00een {0}'
+            romanian: 'Filme rom\u00e2ne\u0219ti', more: 'Mai multe', moreOf: 'Mai multe: {0}', edit: 'Editeaz\u0103', openIn: 'Deschide \u00een {0}'
         }
     };
     const t = (key, arg) => {
@@ -275,6 +273,7 @@
     const isRomanian = i => i.Type === 'Movie' && (i.OriginalLanguage ? /^(ro|ron|rum)\b/i.test(i.OriginalLanguage) : /^rom[a\u00e2]nia$/i.test((i.ProductionLocations || [])[0] || ''));
 
     const ROMANIAN = '/discover/movies?language=ro&page=';
+    const ROMANIAN_LIST = { preset: 'romanian', rule: { media: 'movie', order: 'popular', language: 'ro' } };
 
     // One page of Romanian films; the first starts with the ones in the library.
     async function romanianPage(n) {
@@ -677,30 +676,53 @@
     }
 
     // Puts a picture from each list behind the colour of its tile, a different one for every tile.
-    async function tileImages(tiles) {
-        const me = who(), old = await recall('tiles'), found = {};
+    const tileKey = l => JSON.stringify(l.rule || l.titles.slice(0, 8).map(x => x.tmdb || x.title));
+    async function tileImages(lists, tiles) {
+        const me = who(), old = await recall('tiles'), known = (old && old.value) || {}, found = {}, used = new Set();
         const show = (i, path) => {
             const img = el('img', 'hr-tileimage');
             img.alt = '';
             img.onload = () => { const tile = tiles[i].querySelector('.hr-tile'), had = tile.querySelector('img'); if (had) had.remove(); tile.prepend(img); };
             img.src = CONFIG.backdropBase + path;
         };
-        if (old) LISTS.forEach((l, i) => { if (old.value[l.key]) show(i, old.value[l.key]); });
-        if (old && Date.now() - old.at < 86400000) return;
+        lists.forEach((l, i) => { const path = known[tileKey(l)]; if (path) { found[tileKey(l)] = path; used.add(path); show(i, path); } });
+        const fresh = old && Date.now() - old.at < 86400000, todo = lists.map((l, i) => [l, i]).filter(([l]) => !(fresh && known[tileKey(l)]));
+        if (!todo.length) return;
+        if (!old) await wait(1500);
         // Two at a time, so that the rows with titles go first.
-        const used = new Set(), todo = LISTS.map((l, i) => [l, i]);
         const work = async () => {
             for (let next = todo.shift(); next; next = todo.shift()) {
-                const [l, i] = next, all = await seerr(l.feed ? ROMANIAN + 1 : '/discover/' + l.kind + '?page=1' + l.query).catch(() => []);
-                const r = clean(all).find(x => x.backdropPath && !used.has(x.backdropPath));
-                if (!r) continue;   // the plain colour stays
-                used.add(r.backdropPath);
-                found[l.key] = r.backdropPath;
-                if (!old || old.value[l.key] !== r.backdropPath) show(i, r.backdropPath);
+                const [l, i] = next, key = tileKey(l), had = found[key];
+                const paths = l.titles ? l.titles.map(x => x.backdrop) : clean(await seerr(rulePath(l.rule) + 1).catch(() => [])).map(x => x.backdropPath);
+                const path = paths.find(p => p && (p === had || !used.has(p)));
+                if (!path || path === had) continue;   // otherwise the plain colour, or the picture from before, stays
+                used.add(path);
+                found[key] = path;
+                show(i, path);
             }
         };
         await Promise.all([work(), work()]);
         if (who() === me && Object.keys(found).length) keep('tiles', found, me);
+    }
+
+    // The tiles of the top lists, and for administrators the way to change them.
+    async function drawTiles(row) {
+        const lists = topLists || [], tiles = lists.map((l, i) => tileEl(listName(l), i, () => openPage(l)));
+        const boss = await isAdmin();
+        if (topLists && lists !== topLists) return;   // changed meanwhile and drawn again
+        [...row.children].slice(1).forEach(e => e.remove());
+        const head = row.firstChild, had = head.querySelector('.hr-editlists');
+        if (had) had.remove();
+        if (boss && window.HomeRows.editLists) {
+            const b = button('hr-editlists', t('edit'));
+            b.setAttribute('aria-label', t('edit') + ': ' + t('lists'));
+            b.onclick = () => window.HomeRows.editLists();
+            head.append(b);
+        }
+        row.hidden = !lists.length && !boss;
+        if (!lists.length) return;
+        fillRow(row, tiles);
+        whenNear(row, () => tileImages(lists, tiles).catch(e => console.warn('[Home Rows] pictures', e)));
     }
 
     const whenNear = (e, run) => {
@@ -755,32 +777,107 @@
         return row;
     }
 
-    // ---------- Top list pages ----------
-    const years = (from, to) => (from ? '&primaryReleaseDateGte=' + from + '-01-01' : '') + (to ? '&primaryReleaseDateLte=' + to + '-12-31' : '');
-    const best = votes => '&sortBy=vote_average.desc&voteCountGte=' + votes;
-    const LISTS = [
-        { key: 'topMovies', kind: 'movies', query: best(CONFIG.topMovieVotes), votes: CONFIG.topMovieVotes, ranked: true },
-        { key: 'topShows', kind: 'tv', query: best(CONFIG.topShowVotes), votes: CONFIG.topShowVotes, ranked: true },
-        { key: 'romanian', feed: romanianPage },
-        { key: 'popMovies', kind: 'movies', query: '', votes: 0 },
-        { key: 'popShows', kind: 'tv', query: '', votes: 0 },
-        { key: 'gems', kind: 'movies', query: best(300) + '&voteCountLte=1500', votes: 300, maxVotes: 1500 },
-        { key: 'recent', kind: 'movies', query: best(1000) + years(2020), votes: 1000, ranked: true },
-        { key: 'd2010', kind: 'movies', query: best(1500) + years(2010, 2019), votes: 1500, ranked: true },
-        { key: 'd2000', kind: 'movies', query: best(1500) + years(2000, 2009), votes: 1500, ranked: true },
-        { key: 'd1990', kind: 'movies', query: best(1500) + years(1990, 1999), votes: 1500, ranked: true },
-        { key: 'classics', kind: 'movies', query: best(800) + years(0, 1979), votes: 800, ranked: true }
-    ];
-
-    async function loadList(list) {
-        const lib = await library();
-        const pages = await Promise.all([1, 2, 3, 4, 5, 6, 7].map(p => seerr('/discover/' + list.kind + '?page=' + p + list.query)));
-        const all = clean(pages.flat());
-        // Older Jellyfin Enhanced versions silently ignore the vote filter, so check the answer.
-        const ok = all.filter(r => (r.voteCount || 0) >= list.votes && (!list.maxVotes || r.voteCount <= list.maxVotes));
-        if (all.length && list.votes && ok.length < all.length / 2) return { outdated: true, cards: [] };
-        return { cards: ok.slice(0, 100).map(r => fromSeerr(r, lib)) };
+    // ---------- Top lists ----------
+    // They come from a JSON file on the server. A list has either a rule, which Seerr answers, or chosen titles.
+    let topLists = null, listsPromise = null;
+    const askLists = () => Promise.resolve(api().ajax({ type: 'GET', url: api().getUrl('/HomeRows/Lists'), dataType: 'json' }));
+    function loadLists() {
+        if (!listsPromise) {
+            const p = listsPromise = remembered('lists', askLists, listsChanged, true).then(r => { topLists = topLists || r.lists; return topLists; });
+            p.catch(() => { if (listsPromise === p) listsPromise = null; });
+        }
+        return listsPromise;
     }
+    function listsChanged(r) {
+        const same = JSON.stringify(r.lists) === JSON.stringify(topLists);
+        topLists = r.lists;
+        listsPromise = Promise.resolve(topLists);
+        if (!same && root) drawTiles(root.querySelector('.hr-lists'));
+    }
+    const listName = l => l.name || (TEXT.en[l.preset] ? t(l.preset) : l.preset);
+
+    const least = r => r.minVotes || (r.order === 'best' ? 300 : r.order === 'new' ? 20 : 0);   // otherwise obscure titles with three votes win
+    function rulePath(r) {
+        const tv = r.media === 'tv', date = tv ? 'firstAirDate' : 'primaryReleaseDate';
+        const q = [];
+        if (r.order === 'best') q.push('sortBy=vote_average.desc');
+        if (r.order === 'new') q.push('sortBy=' + (tv ? 'first_air_date' : 'primary_release_date') + '.desc');
+        if (least(r)) q.push('voteCountGte=' + least(r));
+        if (r.maxVotes) q.push('voteCountLte=' + r.maxVotes);
+        if (r.from) q.push(date + 'Gte=' + r.from + '-01-01');
+        if (r.to) q.push(date + 'Lte=' + r.to + '-12-31');
+        if (r.genre) q.push('genre=' + r.genre);
+        if (r.language) q.push('language=' + r.language);
+        if (r.minRating) q.push('voteAverageGte=' + r.minRating);
+        if (r.maxRuntime) q.push('withRuntimeLte=' + r.maxRuntime);
+        return '/discover/' + (tv ? 'tv' : 'movies') + '?' + q.map(x => x + '&').join('') + 'page=';
+    }
+    const isRomanianRule = r => !!r && rulePath(r) === ROMANIAN;
+
+    // Older Jellyfin Enhanced versions silently ignore the filters, so check the answer.
+    async function loadRule(r, pages) {
+        const lib = await library(), path = rulePath(r);
+        const all = clean((await Promise.all(Array.from({ length: pages }, (_, i) => seerr(path + (i + 1))))).flat());
+        const ok = all.filter(x => (x.voteCount || 0) >= least(r) && (!r.maxVotes || x.voteCount <= r.maxVotes));
+        if (all.length && least(r) && ok.length < all.length / 2) return { outdated: true, cards: [] };
+        return { cards: ok.slice(0, 100).map(x => fromSeerr(x, lib)) };
+    }
+
+    // ----- Chosen titles -----
+    const plain = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const yearOf = r => Number((r.releaseDate || r.firstAirDate || '').slice(0, 4)) || 0;
+    // What is saved of a title: enough to draw its card without asking for each one.
+    const toSaved = r => Object.fromEntries(Object.entries({
+        title: r.title || r.name || '', year: yearOf(r), type: r.mediaType === 'tv' ? 'tv' : 'movie', tmdb: r.id, rating: Math.round((r.voteAverage || 0) * 10) / 10,
+        poster: r.posterPath, backdrop: r.backdropPath, language: r.originalLanguage, genres: r.genreIds
+    }).filter(([, v]) => v && (!Array.isArray(v) || v.length)));
+
+    const search = text => seerr('/search?query=' + encodeURIComponent(text)).then(all => all.filter(r => r.mediaType === 'movie' || r.mediaType === 'tv'));
+    // The title Seerr knows for a name and a year, or null. A wrong year by one is common, a wrong film is worse than none.
+    async function findTitle(x) {
+        const name = plain(x.title), same = r => [r.title, r.name, r.originalTitle, r.originalName].some(n => n && plain(n) === name);
+        const fits = (await search(x.title)).filter(r => (!x.type || r.mediaType === x.type) && (!x.year || Math.abs(yearOf(r) - x.year) <= 1));
+        const exact = fits.filter(same), pool = exact.length ? exact : x.year ? fits : [];
+        return pool.find(r => yearOf(r) === x.year) || pool[0] || null;
+    }
+    // Looks up what is still missing, a few at a time. Gives the found titles and the ones nobody knows.
+    async function findTitles(titles, progress) {
+        const out = titles.slice(), missing = [], todo = titles.map((x, i) => [x, i]).filter(([x]) => !(x.tmdb && x.type && x.title));
+        let done = 0, failed = null;
+        const total = todo.length, work = async () => {
+            for (let next = todo.shift(); next && !failed; next = todo.shift()) {
+                const [x, i] = next;
+                let r = null;
+                try {
+                    if (x.tmdb) {
+                        const type = x.type || 'movie', d = await api().ajax({ type: 'GET', url: seerrUrl('/' + type + '/' + x.tmdb), dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() } });
+                        r = Object.assign({ genreIds: (d.genres || []).map(g => g.id) }, d, { id: x.tmdb, mediaType: type });
+                    } else r = await findTitle(x);
+                } catch (e) { if (!x.tmdb || e.status !== 404) { failed = e; return; } }
+                out[i] = r ? toSaved(r) : null;
+                if (!r) missing.push(x);
+                if (progress) progress(++done, total);
+            }
+        };
+        await Promise.all([work(), work(), work()]);
+        if (failed) throw failed;
+        return { titles: out.filter(Boolean), missing };
+    }
+
+    // Which titles Seerr has a request for, in one question instead of one per title.
+    async function requestStates() {
+        const r = await api().ajax({ type: 'GET', url: seerrUrl('/request?take=500'), dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() } });
+        return new Map(((r && r.results) || []).filter(q => !q.is4k && q.media && q.status !== 3).map(q => [keyOf(q.type, q.media.tmdbId), q.media.status]));
+    }
+    async function loadTitles(titles) {
+        const [lib, states, found] = await Promise.all([library(), requestStates().catch(() => new Map()), findTitles(titles)]);
+        const cards = found.titles.map(x => fromSeerr({
+            id: x.tmdb, mediaType: x.type, title: x.title, releaseDate: String(x.year || ''), posterPath: x.poster, backdropPath: x.backdrop, voteAverage: x.rating,
+            genreIds: x.genres || [], originalLanguage: x.language, mediaInfo: { status: states.get(keyOf(x.type, x.tmdb)) || 0 }
+        }, lib));
+        return { cards };
+    }
+    const loadList = l => l.titles ? loadTitles(l.titles) : loadRule(l.rule, 7);
 
     let page = null, pageHash = '', pageWatch = 0, pageClosed = null, pausedBanner = false, returnFocus = null;
 
@@ -824,6 +921,7 @@
         }
         const bar = navbar();
         page.style.paddingTop = (bar ? Math.max(bar.getBoundingClientRect().bottom, 0) : 0) + 'px';
+        page.style.setProperty('--hr-top', page.style.paddingTop);
         const top = el('div', 'hr-pagetop');
         const close = button('hr-close', '\u2715');
         close.setAttribute('aria-label', t('close'));
@@ -900,15 +998,15 @@
 
     function openPage(list) {
         const chips = el('div', 'hr-chips');
-        for (const l of LISTS) {
-            const c = button('hr-chip', t(l.key));
+        for (const l of topLists || []) {
+            const c = button('hr-chip', listName(l));
             c.setAttribute('aria-pressed', String(l === list));
             c.onclick = () => openPage(l);
             chips.append(c);
         }
-        if (list.feed) return openFeed(t(list.key), list.feed, chips);
+        if (isRomanianRule(list.rule)) return openFeed(listName(list), romanianPage, chips);
         const grid = gridEl(), note = noteEl();
-        showPage(t(list.key), [chips, note, grid]);
+        showPage(listName(list), [chips, note, grid]);
         loadList(list).then(r => {
             if (!grid.isConnected) return;
             note.textContent = r.outdated ? t('needUpdate') : r.cards.length ? '' : t('empty');
@@ -968,7 +1066,6 @@
     function build() {
         const settings = Promise.resolve(api().ajax({ type: 'GET', url: api().getUrl('/HomeRows/Settings'), dataType: 'json' }))
             .then(s => Object.assign(CONFIG, s), e => console.warn('[Home Rows] using default settings', e));
-        const old = recall('tiles');
         library().catch(() => { /* reported below */ });   // started first, everything needs it
         const box = el('div', 'hr-root');
         box.id = 'home-rows';
@@ -979,13 +1076,12 @@
         }, () => openCategory('trending', t('trending'), '/discover/trending'), true));
 
         const lists = rowShell(t('lists'));
-        const tiles = LISTS.map((l, i) => tileEl(t(l.key), i, () => openPage(l)));
-        fillRow(lists, tiles);
-        whenNear(lists, () => old.then(o => o ? tileImages(tiles) : wait(1500).then(() => tileImages(tiles))).catch(e => console.warn('[Home Rows] pictures', e)));
+        lists.classList.add('hr-lists');
+        loadLists().then(() => drawTiles(lists)).catch(e => { console.warn('[Home Rows] top lists', e); lists.remove(); });
         box.append(lists, rowEl(t('romanian'), async () => {
             const [{ cards }] = await Promise.all([romanianPage(1), settings]);
             return mix(shuffle(cards.filter(c => c.owned)), cards.filter(c => !c.owned && c.poster));
-        }, () => openPage(LISTS.find(l => l.key === 'romanian'))));
+        }, () => openPage((topLists || []).find(l => isRomanianRule(l.rule)) || ROMANIAN_LIST)));
 
         personalRows(box, settings).catch(e => {
             console.warn('[Home Rows] could not build rows', e);
@@ -1027,7 +1123,7 @@
         if (!host || !host.querySelector('.verticalSection:not(.hr-row)') || !api() || !userId()) return;
         if (document.documentElement.classList.contains('layout-tv')) return;
         if (root && rootUser !== userId()) {   // another user signed in: drop everything personal
-            root.remove(); root = null; libraryPromise = freshLibrary = playedPromise = personalPromise = links = null; cache.clear(); remember();
+            root.remove(); root = null; libraryPromise = freshLibrary = playedPromise = personalPromise = links = listsPromise = topLists = null; cache.clear(); remember();
         }
         if (root) {
             if (root.parentNode !== host) {
@@ -1048,7 +1144,9 @@
         setTimeout(() => { queued = false; keepBanner(); tagWanted(); if (Date.now() >= retryAt) attach(); }, 150);
     }
 
-    window.HomeRows = { el, button, t, api, library: currentLibrary, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase };
+    window.HomeRows = { el, button, t, api, library: currentLibrary, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase,
+        // for the page that edits the top lists
+        askLists, listsChanged(r) { keep('lists', r, who()); listsChanged(r); }, listName, loadRule, search, toSaved, findTitles, plain, gridCard: c => cardEl(c, GRID), gridEl, openPage, reason };
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     schedule();

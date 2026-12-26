@@ -1,7 +1,7 @@
 # Home Rows for Jellyfin 12
 
 - Rows below the home page banner: trending, "Because you watched", and genres that mix your movies with ones you can request. Cards are Jellyfin's own, and each row ends with a link to more. Use + to request a title and - to remove the request; a green mark means on the server, a purple clock requested.
-- Top list pages: Top 100 movies and shows, Romanian films, popular titles, hidden gems, best of each decade.
+- Top list pages: Top 100 movies and shows, Romanian films, popular titles, hidden gems, best of each decade. Administrators can edit them with the Edit button next to "Top lists": automatic lists built from rules, or lists of chosen titles, which can be pasted as text.
 - A Requests page for administrators, opened from the navbar: what each request is waiting for, the last search, download errors and history, with buttons to search again, pick a release, or replace a stuck download.
 
 Needs Jellyfin 12 and [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced) 12.20 or newer, connected to Seerr.
@@ -13,8 +13,21 @@ Needs Jellyfin 12 and [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-E
 2. Install **Home Rows** from the catalog and restart Jellyfin.
 3. Open Dashboard > Plugins > Home Rows, and check that both apps say "connected". The addresses and API keys come from Jellyfin Enhanced; fill in the fields only to use others.
 
+## Top lists as a file
+
+The lists are kept in `Jellyfin.Plugin.HomeRows.lists.json`, in the `plugins/configurations` folder of Jellyfin. It appears after the first change; until then the standard lists in `src/Configuration/lists.json` are used. It can be edited by hand:
+
+```json
+[
+  { "name": "80s sci-fi", "ranked": true, "rule": { "media": "movie", "order": "best", "genre": 878, "from": 1980, "to": 1989, "minVotes": 500 } },
+  { "name": "Heist films", "titles": ["Heat (1995)", "Inside Man (2006)"] }
+]
+```
+
+`order` is `best`, `popular` or `new`; the other rules are `language`, `maxVotes`, `minRating` and `maxRuntime`.
+
 ## Change it
 
-- `src/Web/style.css` holds the whole look, `src/Web/app.js` the home rows, `src/Web/requests.js` the Requests page.
+- `src/Web/style.css` holds the whole look, `src/Web/app.js` the home rows, `src/Web/requests.js` the Requests page, `src/Web/lists.js` the page to edit the top lists.
 - Build with the .NET 10 SDK: `dotnet build src -c Release`
 - For a new release: raise `Version` in `src/Jellyfin.Plugin.HomeRows.csproj`, build, zip the DLL into `dist`, and add an entry to `manifest.json` with the zip's MD5 checksum.
