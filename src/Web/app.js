@@ -23,6 +23,8 @@
             error: 'Could not load this list from Seerr.', needUpdate: 'This list needs Jellyfin Enhanced 12.20 or newer.',
             topMovies: 'Top 100 movies', topShows: 'Top 100 shows', popMovies: 'Popular movies', popShows: 'Popular shows',
             gems: 'Hidden gems', recent: 'Best of the 2020s', d2010: 'Best of the 2010s', d2000: 'Best of the 2000s', d1990: 'Best of the 1990s', classics: 'Classics before 1980',
+            waiting: '\u201c{0}\u201d is waiting for approval in Seerr.', added: 'Seerr did not pass \u201c{0}\u201d on, so it was added directly.', notAdded: '\u201c{0}\u201d is not being downloaded.',
+            thinksHas: 'Seerr thinks \u201c{0}\u201d is already on the server, so it will not be downloaded. An administrator can add it.',
             romanian: 'Romanian films', more: 'More', moreOf: 'More: {0}', openIn: 'Open in {0}'
         },
         ro: {
@@ -34,6 +36,8 @@
             error: 'Lista nu a putut fi \u00eenc\u0103rcat\u0103 din Seerr.', needUpdate: 'Lista necesit\u0103 Jellyfin Enhanced 12.20 sau mai nou.',
             topMovies: 'Top 100 filme', topShows: 'Top 100 seriale', popMovies: 'Filme populare', popShows: 'Seriale populare',
             gems: 'Comori ascunse', recent: 'Cele mai bune din anii 2020', d2010: 'Cele mai bune din anii 2010', d2000: 'Cele mai bune din anii 2000', d1990: 'Cele mai bune din anii 1990', classics: 'Clasice de dinainte de 1980',
+            waiting: '\u201e{0}\u201d a\u0219teapt\u0103 aprobarea \u00een Seerr.', added: 'Seerr nu a trimis mai departe \u201e{0}\u201d, a\u0219a c\u0103 a fost ad\u0103ugat direct.', notAdded: '\u201e{0}\u201d nu se descarc\u0103.',
+            thinksHas: 'Seerr crede c\u0103 \u201e{0}\u201d este deja pe server, deci nu va fi desc\u0103rcat. \u00cel poate ad\u0103uga un administrator.',
             romanian: 'Filme rom\u00e2ne\u0219ti', more: 'Mai multe', moreOf: 'Mai multe: {0}', openIn: 'Deschide \u00een {0}'
         }
     };
@@ -122,7 +126,7 @@
             owned: false, tmdb: r.id, type, title: r.title || r.name || '', raw: r,
             year: (r.releaseDate || r.firstAirDate || '').slice(0, 4), rating: r.voteAverage,
             poster: r.posterPath ? CONFIG.imageBase + r.posterPath : '',
-            requested: [2, 3, 4, 5].includes(status)
+            requested: [2, 3, 4, 5].includes(status), status
         };
     }
 
@@ -254,10 +258,15 @@
     // Adds the Radarr or Sonarr button to the hovered card of a requested title.
     async function addAppLink(e) {
         const card = e.hrCard, bar = e.querySelector('.cardOverlayButton-br.flex');
-        if (!bar) return;
         try {
-            const url = (await appLinks())[card.type][card.tmdb];
-            if (!url || bar.firstChild || !isRequested(card)) return;
+            const all = await appLinks(), url = all[card.type][card.tmdb];
+            // Seerr can go on calling a title requested or available after Radarr or Sonarr lost it. Offer it again then.
+            if (!url && card.requested && card.status > 2 && all.complete && all.complete[card.type]) {
+                card.requested = false;
+                paintWanted(e);
+                return;
+            }
+            if (!bar || !url || bar.firstChild || !isRequested(card)) return;
             const a = appLink(card.type === 'tv' ? 'Sonarr' : 'Radarr', url);
             a.className = 'cardOverlayButton cardOverlayButton-hover paper-icon-button-light hr-open-app';
             a.innerHTML = '<span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover open_in_new" aria-hidden="true"></span>';
@@ -279,22 +288,78 @@
         if (e.detail && !e.detail.is4k) setRequested(keyOf(e.detail.mediaType, e.detail.tmdbId), true);
     });
 
-    async function sendRequest(card) {
-        const je = window.JellyfinEnhanced && window.JellyfinEnhanced.jellyseerrAPI, key = keyOf(card.type, card.tmdb);
+    async function askSeerr(card) {
+        const je = window.JellyfinEnhanced && window.JellyfinEnhanced.jellyseerrAPI;
         if (je && typeof je.requestMedia === 'function') {
             // Preferred: also applies your Seerr override rules.
-            await je.requestMedia(card.tmdb, card.type, {}, false, card.raw);
+            return je.requestMedia(card.tmdb, card.type, {}, false, card.raw);
         } else {
             const body = { mediaType: card.type, mediaId: Number(card.tmdb) };
             if (card.type === 'tv') body.seasons = 'all';
-            await api().ajax({
+            return api().ajax({
                 type: 'POST', url: seerrUrl('/request'), data: JSON.stringify(body),
                 contentType: 'application/json', dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() }
             });
         }
+    }
+
+    // What an error says, from Jellyfin Enhanced's client or Jellyfin's own.
+    async function reason(err) {
+        const body = err && (err.responseJSON || (typeof err.json === 'function' ? await err.json().catch(() => null) : null));
+        return (body && (body.message || (typeof body.error === 'string' && body.error))) || '';
+    }
+
+    async function sendRequest(card) {
+        const key = keyOf(card.type, card.tmdb), boss = await isAdmin();
+        let request, refused = false;
+        try { request = await askSeerr(card); } catch (err) {
+            // 409: Seerr already has a request, or believes nothing is left to request. Radarr or Sonarr may still not have it.
+            if (!boss || err.status !== 409) throw err;
+            request = (await requestsFor(card)).find(q => [1, 2, 4].includes(q.status));
+            if (!request && card.type === 'movie') throw err;
+            refused = true;
+        }
+        request = request || {};
+        // 5: Seerr thinks the title is on the server, closes the request at once and passes nothing on.
+        if (request.status === 5 && !boss) {
+            setRequested(key, false);   // Jellyfin Enhanced has already announced it as requested
+            throw new Error(t('thinksHas', card.title));
+        }
         setRequested(key, true);
-        // Seerr needs a moment to pass the title on.
-        for (const wait of [5000, 20000]) setTimeout(() => { links = null; cardsOf(key).forEach(addAppLink); }, wait);
+        if (request.status === 1) window.Dashboard.alert(t('waiting', card.title));
+        else if (boss) deliver(card, request, refused || request.status === 5).catch(e => console.warn('[Home Rows] delivery check', e));
+    }
+
+    // Makes sure a requested title really arrives in Radarr or Sonarr, and adds it there if Seerr did not.
+    async function deliver(card, request, now) {
+        const key = keyOf(card.type, card.tmdb);
+        for (const wait of now ? [0] : [5000, 15000]) {
+            await new Promise(done => setTimeout(done, wait));
+            if (!isRequested(card)) return;
+            links = null;
+            const all = await appLinks();
+            if (all[card.type][card.tmdb]) { cardsOf(key).forEach(addAppLink); return; }
+            if (!all.complete || !all.complete[card.type]) return;   // not connected or not readable, so nothing can be said
+        }
+        try {
+            let tvdbId = (request.media && request.media.tvdbId) || null;
+            if (card.type === 'tv' && !tvdbId) {
+                const show = await api().ajax({ type: 'GET', url: seerrUrl('/tv/' + card.tmdb), dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() } });
+                tvdbId = (show && show.externalIds && show.externalIds.tvdbId) || null;
+            }
+            if (!isRequested(card)) return;
+            await api().ajax({
+                type: 'POST', url: api().getUrl('/HomeRows/' + (card.type === 'tv' ? 'sonarr' : 'radarr') + '/Add'), contentType: 'application/json', dataType: 'json',
+                data: JSON.stringify({ tmdbId: Number(card.tmdb), tvdbId, profileId: request.profileId || null, rootFolder: request.rootFolder || null, seasons: (request.seasons || []).map(x => x.seasonNumber) })
+            });
+            window.Dashboard.alert(t('added', card.title));
+            links = null;
+            cardsOf(key).forEach(addAppLink);
+        } catch (err) {
+            console.warn('[Home Rows] adding directly failed', err);
+            setRequested(key, false);
+            window.Dashboard.alert((t('notAdded', card.title) + ' ' + await reason(err)).trim());
+        }
     }
 
     // The Seerr requests for a title that this user can see.
@@ -335,9 +400,8 @@
         cardsOf(key).forEach(paintWanted);
         try { await (on ? cancelRequest : sendRequest)(card); } catch (err) {
             console.warn('[Home Rows] request change failed', err);
-            let text = err instanceof Error && err.message === t('adminOnly') ? err.message : '';
-            if (err && typeof err.json === 'function') { const body = await err.json().catch(() => null); text = body && (body.message || typeof body.error === 'string' && body.error) || ''; }
-            window.Dashboard.alert(text || t('failed'));
+            const own = err instanceof Error && [t('adminOnly'), t('thinksHas', card.title)].includes(err.message);
+            window.Dashboard.alert(own ? err.message : await reason(err) || t('failed'));
         }
         busy.delete(key);
         cardsOf(key).forEach(paintWanted);
@@ -867,7 +931,7 @@
         setTimeout(() => { queued = false; keepBanner(); tagWanted(); if (Date.now() >= retryAt) attach(); }, 150);
     }
 
-    window.HomeRows = { el, button, t, api, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase };
+    window.HomeRows = { el, button, t, api, library, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase };
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     schedule();

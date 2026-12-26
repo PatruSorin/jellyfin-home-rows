@@ -12,9 +12,9 @@
             missing: 'Missing', waiting: 'Waiting', nothing: 'Nothing here. All good.', setup: 'Add your Radarr and Sonarr addresses in Dashboard > Plugins > Home Rows to see downloads.',
             noSeerr: 'Seerr could not be read, so who requested what is not shown.', health: '{0} reports', unmatched: 'Downloads that do not match any title',
             by: 'Requested by {0}', direct: 'Added directly', lastSearch: 'Last search {0}', never: 'Never searched', movie: 'Movie', show: 'Show', missingEps: '{0} episodes missing',
-            sApproval: 'Waiting for approval', sDeclined: 'Declined', sNotSent: 'Approved, but not in {0}', sFailed: 'Download has a problem', sImport: 'Downloaded, but could not be added', sDown: 'Downloading',
+            sApproval: 'Waiting for approval', sDeclined: 'Declined', sNotSent: 'Approved, but not in {0}', sGone: 'Seerr thinks it is on the server', sFailed: 'Download has a problem', sImport: 'Downloaded, but could not be added', sDown: 'Downloading',
             sPaused: 'Paused in the download client', sQueued: 'Queued', sImporting: 'Adding to library', sUnmonitored: 'Not monitored', sUnreleased: 'Not released yet', sNever: 'Never searched', sNotFound: 'No suitable release found',
-            dApproval: 'Approve this request to start looking for it.', dNotSent: 'Seerr approved this, but {0} does not have it. Try again adds it to {0} directly and starts a search. If this keeps happening, check the {0} settings in Seerr.',
+            dApproval: 'Approve this request to start looking for it.', dGone: 'Seerr closed this request as finished, but the title is not in {0} or in your library. Try again adds it to {0} directly and starts a search.', dNotSent: 'Seerr approved this, but {0} does not have it. Try again adds it to {0} directly and starts a search. If this keeps happening, check the {0} settings in Seerr.',
             dFailed: 'This download is stuck or failed. Try another release: this one is removed and blocked, and a new search starts.', dImport: 'The files arrived, but {0} could not add them. The message below says why.',
             dDown: 'Nothing to do. It is added to your library when it finishes.', dPaused: 'Resume it in your download client, or try another release.', dQueued: 'It starts when the download client has a free slot.',
             dUnmonitored: '{0} ignores this title until monitoring is on.', dUnreleased: 'It is searched automatically once it is released.', dNever: 'No search has run for this title. Start one now.',
@@ -33,9 +33,9 @@
             missing: 'Lipsesc', waiting: 'În așteptare', nothing: 'Nimic aici. Totul e în regulă.', setup: 'Adaugă adresele Radarr și Sonarr în Panou de control > Pluginuri > Home Rows pentru a vedea descărcările.',
             noSeerr: 'Seerr nu a putut fi citit, deci nu se vede cine a făcut solicitările.', health: '{0} raportează', unmatched: 'Descărcări care nu corespund niciunui titlu',
             by: 'Solicitat de {0}', direct: 'Adăugat direct', lastSearch: 'Ultima căutare {0}', never: 'Necăutat', movie: 'Film', show: 'Serial', missingEps: '{0} episoade lipsă',
-            sApproval: 'Așteaptă aprobarea', sDeclined: 'Respins', sNotSent: 'Aprobat, dar lipsește din {0}', sFailed: 'Descărcarea are o problemă', sImport: 'Descărcat, dar nu a putut fi adăugat', sDown: 'Se descarcă',
+            sApproval: 'Așteaptă aprobarea', sDeclined: 'Respins', sNotSent: 'Aprobat, dar lipsește din {0}', sGone: 'Seerr crede că e pe server', sFailed: 'Descărcarea are o problemă', sImport: 'Descărcat, dar nu a putut fi adăugat', sDown: 'Se descarcă',
             sPaused: 'În pauză în clientul de descărcare', sQueued: 'În coadă', sImporting: 'Se adaugă în bibliotecă', sUnmonitored: 'Nemonitorizat', sUnreleased: 'Încă nelansat', sNever: 'Necăutat', sNotFound: 'Nicio versiune potrivită',
-            dApproval: 'Aprobă solicitarea pentru a începe căutarea.', dNotSent: 'Seerr a aprobat titlul, dar {0} nu îl are. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare. Dacă se repetă, verifică setările {0} din Seerr.',
+            dApproval: 'Aprobă solicitarea pentru a începe căutarea.', dGone: 'Seerr a închis solicitarea ca finalizată, dar titlul nu este nici în {0}, nici în biblioteca ta. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare.', dNotSent: 'Seerr a aprobat titlul, dar {0} nu îl are. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare. Dacă se repetă, verifică setările {0} din Seerr.',
             dFailed: 'Descărcarea e blocată sau a eșuat. Încearcă altă versiune: aceasta e ștearsă și blocată, apoi pornește o nouă căutare.', dImport: 'Fișierele au sosit, dar {0} nu le-a putut adăuga. Mesajul de mai jos spune de ce.',
             dDown: 'Nu e nimic de făcut. Se adaugă în bibliotecă la final.', dPaused: 'Reia descărcarea în client sau încearcă altă versiune.', dQueued: 'Pornește când clientul are un loc liber.',
             dUnmonitored: '{0} ignoră titlul până când pornești monitorizarea.', dUnreleased: 'Va fi căutat automat după lansare.', dNever: 'Titlul nu a fost căutat încă. Pornește o căutare.',
@@ -92,6 +92,7 @@
     function diagnose(i) {
         const downloads = i.downloads || [];
         if (i.pending) return { group: 'waiting', tone: 'orange', s: 'sApproval', d: 'dApproval' };
+        if (i.gone) return { group: 'problem', tone: 'red', s: 'sGone', d: 'dGone' };
         if (i.notSent) return { group: 'problem', tone: 'red', s: 'sNotSent', d: 'dNotSent' };
         const stuck = downloads.find(isStuck);
         if (stuck) {
@@ -112,7 +113,7 @@
     }
 
     // Joins Radarr/Sonarr with the Seerr requests, by TMDB id.
-    function combine(data, requests) {
+    function combine(data, requests, owned) {
         const items = [...data.radarr.items, ...data.sonarr.items];
         const byKey = new Map(items.map(i => [i.service + i.tmdbId, i]));
         for (const r of requests) {
@@ -126,9 +127,12 @@
             }
             const pending = r.status === 1;
             // Approved or failed, not available, and unknown to an app that did answer: it never arrived there.
-            const notSent = !r.is4k && [2, 4].includes(r.status) && ![4, 5].includes(media.status) && app.configured && !app.error && !(app.known || []).includes(media.tmdbId);
+            const finished = r.status === 5 || [4, 5].includes(media.status);
+            // Finished for Seerr, yet nowhere to be found. Older ones were probably deleted on purpose.
+            const gone = finished && !!owned && Date.now() - Date.parse(r.createdAt) < 14 * 86400000 && !owned.has((r.type === 'tv' ? 'tv:' : 'movie:') + media.tmdbId);
+            const notSent = !r.is4k && [2, 4, 5].includes(r.status) && (!finished || gone) && app.configured && !app.error && !(app.known || []).includes(media.tmdbId);
             if (!pending && !notSent) continue;
-            const item = { service, tmdbId: media.tmdbId, title: '', by: who, added: r.createdAt, requestId: r.id, pending, notSent, downloads: [], seasons: [],
+            const item = { service, tmdbId: media.tmdbId, title: '', by: who, added: r.createdAt, requestId: r.id, pending, notSent, gone: notSent && gone, downloads: [], seasons: [],
                 add: { tmdbId: media.tmdbId, tvdbId: media.tvdbId || null, profileId: r.profileId || null, rootFolder: r.rootFolder || null, seasons: (r.seasons || []).map(s => s.seasonNumber) } };
             // Not there yet, so the button opens the app's own "add" page with this title filled in.
             const term = service === 'radarr' ? 'tmdb:' + media.tmdbId : media.tvdbId ? 'tvdb:' + media.tvdbId : '';
@@ -293,12 +297,13 @@
         const mine = view;
         clearTimeout(timer);
         try {
-            const [data, requests] = await Promise.all([
+            const [data, requests, owned] = await Promise.all([
                 call('GET', 'Requests'),
-                call('GET', '/JellyfinEnhanced/jellyseerr/request?take=500').then(r => r.results || [], () => null)
+                call('GET', '/JellyfinEnhanced/jellyseerr/request?take=500').then(r => r.results || [], () => null),
+                HR.library().then(l => l.byTmdb, () => null)
             ]);
             if (view !== mine || !mine) return;
-            items = combine(data, requests || []);
+            items = combine(data, requests || [], owned);
             // What stops the page from working goes above the list, everything else to the side.
             const alerts = [], notices = [];
             let total = 0;

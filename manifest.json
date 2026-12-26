@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.5.0.0",
+        "changelog": "Requests now check that the title really arrives in Radarr or Sonarr, and add it there directly if Seerr does not pass it on. The clock is only shown for titles that are really requested. Clear messages when Seerr refuses a request or it waits for approval. The Requests page also lists titles Seerr wrongly thinks are on the server.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.5.0.0.zip",
+        "checksum": "bd529a738b966ad32869f26e057f0bda",
+        "timestamp": "2026-12-26T22:33:42Z"
+      },
+      {
         "version": "1.4.0.0",
         "changelog": "Request with one click on the + of a card; on requested titles it becomes a - that removes the request and stops the download in Radarr or Sonarr. Cards show Movie or Series, a clock when requested and a green mark when on the server, in the style of Jellyfin Enhanced. Top lists have pictures.",
         "targetAbi": "12.0.0.0",

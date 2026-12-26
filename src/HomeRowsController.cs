@@ -60,7 +60,12 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
     public async Task<ActionResult> Links(CancellationToken ct)
     {
         var both = await Task.WhenAll(LinksAsync("radarr", "movie", ct), LinksAsync("sonarr", "series", ct)).ConfigureAwait(false);
-        return Json(new JsonObject { ["movie"] = both[0], ["tv"] = both[1] });
+        return Json(new JsonObject
+        {
+            ["movie"] = both[0].Links,
+            ["tv"] = both[1].Links,
+            ["complete"] = new JsonObject { ["movie"] = both[0].Complete, ["tv"] = both[1].Complete }
+        });
     }
 
     [HttpGet(Service + "/Test")]
@@ -303,9 +308,11 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
         return slug.Length == 0 ? string.Empty : arr.Link(service, (service == "radarr" ? "movie/" : "series/") + Uri.EscapeDataString(slug));
     }
 
-    private async Task<JsonObject> LinksAsync(string service, string path, CancellationToken ct)
+    // Complete: the list could be read, and every title in it has a TMDB id. Only then does a missing title mean anything.
+    private async Task<(JsonObject Links, bool Complete)> LinksAsync(string service, string path, CancellationToken ct)
     {
         var links = new JsonObject();
+        var complete = false;
         try
         {
             var list = arr.IsConfigured(service) ? await arr.GetAsync(service, path, ct, 60).ConfigureAwait(false) as JsonArray : null;
@@ -313,13 +320,15 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
             {
                 links[Text(x, "tmdbId")] = TitleLink(service, x);
             }
+
+            complete = list is not null && list.OfType<JsonObject>().All(x => Number(x, "tmdbId") > 0);
         }
         catch (ArrException)
         {
             // Without links the cards simply have no button; the Requests page reports the problem.
         }
 
-        return links;
+        return (links, complete);
     }
 
     private async Task<JsonObject> LoadAsync(string service, CancellationToken ct)
