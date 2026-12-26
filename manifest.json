@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.4.0.0",
+        "changelog": "Request with one click on the + of a card; on requested titles it becomes a - that removes the request and stops the download in Radarr or Sonarr. A mark in the top right corner shows what is on the server (green) or requested (orange).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.4.0.0.zip",
+        "checksum": "cecdbb5d819d3aa93ed04fa4aa3cbd0e",
+        "timestamp": "2026-12-26T21:44:44Z"
+      },
+      {
         "version": "1.3.0.0",
         "changelog": "Home cards are now Jellyfin's own: play, watched, favourite and the menu on hover, with the tags from Jellyfin Enhanced, also on titles you can request. Top lists is one row with left and right buttons. Rows end with a More card that opens the genre in Jellyfin Enhanced. New Romanian films row and page.",
         "targetAbi": "12.0.0.0",

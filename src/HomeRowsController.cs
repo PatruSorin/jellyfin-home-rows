@@ -229,6 +229,37 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
         return retry && id is not null ? await SearchAsync(service, id.Value, season, ct).ConfigureAwait(false) : Done();
     });
 
+    /// <summary>Stops a title that is no longer wanted: its downloads are cancelled and it leaves Radarr or Sonarr. Never deletes media.</summary>
+    [HttpPost(Service + "/Cancel")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Cancel(string service, [FromQuery] int tmdbId, CancellationToken ct) => Run(async () =>
+    {
+        var movies = service == "radarr";
+        var (path, idName, name) = movies ? ("movie", "movieId", "Radarr") : ("series", "seriesId", "Sonarr");
+        var library = await arr.GetAsync(service, path, ct, 60).ConfigureAwait(false) as JsonArray ?? [];
+        var title = tmdbId > 0 ? library.OfType<JsonObject>().FirstOrDefault(x => Number(x, "tmdbId") == tmdbId) : null;
+        if (title is null)
+        {
+            return Done();
+        }
+
+        if (movies ? Flag(title, "hasFile") : Number(title["statistics"], "episodeFileCount") > 0)
+        {
+            throw new ArrException($"{name} has already downloaded this title, so it was left as it is. It can be removed in {name}.");
+        }
+
+        var id = Number(title, "id");
+        var queue = await arr.GetAsync(service, "queue?page=1&pageSize=1000", ct).ConfigureAwait(false);
+        var downloads = (queue?["records"] as JsonArray ?? []).OfType<JsonObject>().Where(q => Number(q, idName) == id).Select(q => (JsonNode)Number(q, "id")).ToArray();
+        if (downloads.Length > 0)
+        {
+            await arr.SendAsync(service, HttpMethod.Delete, "queue/bulk?removeFromClient=true&blocklist=false&skipRedownload=true", new JsonObject { ["ids"] = new JsonArray(downloads) }, ct, 60).ConfigureAwait(false);
+        }
+
+        await arr.SendAsync(service, HttpMethod.Delete, $"{path}/{id}?deleteFiles=false", null, ct, 60).ConfigureAwait(false);
+        return Done();
+    });
+
     private static JsonObject Done() => new() { ["ok"] = true };
 
     private static JsonNode? Copy(JsonNode? node, string name) => (node as JsonObject)?[name]?.DeepClone();

@@ -16,7 +16,9 @@
     const TEXT = {
         en: {
             trending: 'Trending now', because: 'Because you watched {0}', lists: 'Top lists', request: 'Request',
-            confirm: 'Confirm?', confirmAll: 'All seasons?', sending: 'Sending\u2026', requested: 'Requested', failed: 'Failed, retry',
+            requested: 'Requested', onServer: 'On the server', cancel: 'Remove request', failed: 'That did not work. Try again in a moment.',
+            cancelTitle: 'Remove this request?', cancelYes: 'Remove request', cancelNo: 'Keep it',
+            cancelAsk: '\u201c{0}\u201d will no longer be downloaded.', adminOnly: 'This request is already approved, or was made by someone else. An administrator can cancel it.',
             close: 'Close', loading: 'Loading\u2026', empty: 'Nothing to show here.',
             error: 'Could not load this list from Seerr.', needUpdate: 'This list needs Jellyfin Enhanced 12.20 or newer.',
             topMovies: 'Top 100 movies', topShows: 'Top 100 shows', popMovies: 'Popular movies', popShows: 'Popular shows',
@@ -25,7 +27,9 @@
         },
         ro: {
             trending: '\u00cen tendin\u021be acum', because: 'Pentru c\u0103 ai v\u0103zut {0}', lists: 'Topuri', request: 'Solicit\u0103',
-            confirm: 'Confirmi?', confirmAll: 'Toate sezoanele?', sending: 'Se trimite\u2026', requested: 'Solicitat', failed: 'Eroare, re\u00eencearc\u0103',
+            requested: 'Solicitat', onServer: 'Pe server', cancel: 'Renun\u021b\u0103 la solicitare', failed: 'Nu a func\u021bionat. \u00cencearc\u0103 din nou peste c\u00e2teva momente.',
+            cancelTitle: 'Renun\u021bi la solicitare?', cancelYes: 'Renun\u021b\u0103', cancelNo: 'P\u0103streaz\u0103',
+            cancelAsk: '\u201e{0}\u201d nu va mai fi desc\u0103rcat.', adminOnly: 'Solicitarea este deja aprobat\u0103 sau a fost f\u0103cut\u0103 de altcineva. O poate anula un administrator.',
             close: '\u00cenchide', loading: 'Se \u00eencarc\u0103\u2026', empty: 'Nimic de afi\u0219at aici.',
             error: 'Lista nu a putut fi \u00eenc\u0103rcat\u0103 din Seerr.', needUpdate: 'Lista necesit\u0103 Jellyfin Enhanced 12.20 sau mai nou.',
             topMovies: 'Top 100 filme', topShows: 'Top 100 seriale', popMovies: 'Filme populare', popShows: 'Seriale populare',
@@ -65,8 +69,22 @@
         return cache.get(path);
     }
 
-    const requested = new Set();
     const keyOf = (type, id) => type + ':' + id;
+
+    // What was requested or cancelled here. Kept for a while, also over a reload, because Jellyfin Enhanced
+    // goes on giving out the lists it loaded before a cancellation for up to ten minutes.
+    const RECENT = 'hr-recent-requests';
+    let recent = {};
+    try { recent = JSON.parse(sessionStorage.getItem(RECENT)) || {}; } catch (e) { /* start empty */ }
+    function remember(key, on) {
+        if (key) recent[key] = { on, at: Date.now() }; else recent = {};
+        try { sessionStorage.setItem(RECENT, JSON.stringify(recent)); } catch (e) { /* kept in memory only */ }
+    }
+    const loadedAt = Date.now();
+    function isRequested(card) {
+        const r = recent[keyOf(card.type, card.tmdb)];
+        return r && (r.at > loadedAt || Date.now() - r.at < 900000) ? r.on : card.requested;
+    }
     let libraryPromise = null;
 
     // Everything owned, indexed by TMDB id, so ownership is right even if Seerr's scan is behind.
@@ -231,18 +249,36 @@
         return a;
     }
 
-    // Puts the button next to "Requested" once Radarr or Sonarr has the title.
-    async function addAppLink(b) {
-        const [type, id] = b.dataset.key.split(':');
+    // Adds the Radarr or Sonarr button to the hovered card of a requested title.
+    async function addAppLink(e) {
+        const card = e.hrCard, bar = e.querySelector('.cardOverlayButton-br.flex');
+        if (!bar) return;
         try {
-            const url = (await appLinks())[type][id];
-            if (url && b.parentNode && !b.parentNode.querySelector('.hr-applink')) b.after(appLink(type === 'tv' ? 'Sonarr' : 'Radarr', url));
-        } catch (e) { console.warn('[Home Rows] links', e); }
+            const url = (await appLinks())[card.type][card.tmdb];
+            if (!url || bar.firstChild || !isRequested(card)) return;
+            const a = appLink(card.type === 'tv' ? 'Sonarr' : 'Radarr', url);
+            a.className = 'cardOverlayButton cardOverlayButton-hover paper-icon-button-light hr-open-app';
+            a.innerHTML = '<span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover open_in_new" aria-hidden="true"></span>';
+            a.onclick = k => k.stopPropagation();
+            bar.append(a);
+        } catch (err) { console.warn('[Home Rows] links', err); }
     }
 
     // ---------- Requests ----------
+    const cardsOf = key => [...document.querySelectorAll('.hr-want')].filter(e => e.dataset.hrKey === key);
+    const busy = new Set();
+
+    function setRequested(key, on) {
+        remember(key, on);
+        cardsOf(key).forEach(paintWanted);
+    }
+    // Requests made in Jellyfin Enhanced's own windows.
+    document.addEventListener('jellyseerr-media-requested', e => {
+        if (e.detail && !e.detail.is4k) setRequested(keyOf(e.detail.mediaType, e.detail.tmdbId), true);
+    });
+
     async function sendRequest(card) {
-        const je = window.JellyfinEnhanced && window.JellyfinEnhanced.jellyseerrAPI;
+        const je = window.JellyfinEnhanced && window.JellyfinEnhanced.jellyseerrAPI, key = keyOf(card.type, card.tmdb);
         if (je && typeof je.requestMedia === 'function') {
             // Preferred: also applies your Seerr override rules.
             await je.requestMedia(card.tmdb, card.type, {}, false, card.raw);
@@ -254,24 +290,55 @@
                 contentType: 'application/json', dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() }
             });
         }
-        requested.add(keyOf(card.type, card.tmdb));
-        document.querySelectorAll('.hr-req').forEach(b => {
-            if (b.dataset.key === keyOf(card.type, card.tmdb)) markRequested(b);
-        });
+        setRequested(key, true);
         // Seerr needs a moment to pass the title on.
-        for (const wait of [5000, 20000]) {
-            setTimeout(() => {
-                links = null;
-                document.querySelectorAll('.hr-done').forEach(b => { if (b.dataset.key === keyOf(card.type, card.tmdb)) addAppLink(b); });
-            }, wait);
+        for (const wait of [5000, 20000]) setTimeout(() => { links = null; cardsOf(key).forEach(addAppLink); }, wait);
+    }
+
+    // The Seerr requests for a title that this user can see.
+    async function requestsFor(card) {
+        const found = [];
+        for (let skip = 0; ; skip += 500) {
+            const r = await api().ajax({ type: 'GET', url: seerrUrl('/request?take=500&skip=' + skip), dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() } });
+            const list = (r && r.results) || [];
+            found.push(...list.filter(q => q.type === card.type && !q.is4k && q.media && String(q.media.tmdbId) === String(card.tmdb)));
+            if (list.length < 500) return found;
         }
     }
 
-    function markRequested(b) {
-        b.textContent = t('requested');
-        b.className = 'hr-btn hr-req hr-done';
-        b.disabled = true;
-        addAppLink(b);
+    const stopDownload = card => api().ajax({ type: 'POST', url: api().getUrl('/HomeRows/' + (card.type === 'tv' ? 'sonarr' : 'radarr') + '/Cancel', { tmdbId: card.tmdb }), dataType: 'json' });
+
+    // Seerr only forgets the request, so Radarr or Sonarr has to be told to stop as well.
+    async function cancelRequest(card) {
+        const key = keyOf(card.type, card.tmdb), list = await requestsFor(card);
+        if (await isAdmin()) await stopDownload(card);
+        // Only an administrator can stop a download, and a pending request has none yet.
+        else if (!list.length || list.some(q => q.status !== 1)) throw new Error(t('adminOnly'));
+        for (const q of list) await api().ajax({ type: 'DELETE', url: api().getUrl('/JellyfinEnhanced/arr/requests/' + q.id), dataType: 'json' });
+        const fresh = recent[key] && recent[key].on && Date.now() - recent[key].at < 60000;
+        links = null;
+        setRequested(key, false);
+        // Cancelled right after requesting: Seerr may still be passing the title on, so look once more.
+        if (fresh && await isAdmin()) {
+            setTimeout(() => { if (!isRequested(card)) stopDownload(card).catch(e => console.warn('[Home Rows] second check', e)); }, 15000);
+        }
+    }
+
+    async function toggleRequest(card) {
+        const key = keyOf(card.type, card.tmdb), on = isRequested(card);
+        if (busy.has(key)) return;
+        if (on && !await new Promise(done => window.Dashboard.confirm({ title: t('cancelTitle'), text: t('cancelAsk', card.title), confirmText: t('cancelYes'), cancelText: t('cancelNo'), primary: 'delete' }, null, done))) return;
+        if (busy.has(key) || isRequested(card) !== on) return;   // changed while the question was open
+        busy.add(key);
+        cardsOf(key).forEach(paintWanted);
+        try { await (on ? cancelRequest : sendRequest)(card); } catch (err) {
+            console.warn('[Home Rows] request change failed', err);
+            let text = err instanceof Error && err.message === t('adminOnly') ? err.message : '';
+            if (err && typeof err.json === 'function') { const body = await err.json().catch(() => null); text = body && (body.message || typeof body.error === 'string' && body.error) || ''; }
+            window.Dashboard.alert(text || t('failed'));
+        }
+        busy.delete(key);
+        cardsOf(key).forEach(paintWanted);
     }
 
     // ---------- Interface ----------
@@ -294,6 +361,12 @@
         else window.open('https://www.themoviedb.org/' + card.type + '/' + Number(card.tmdb), '_blank', 'noopener');
     }
 
+    // The coloured mark in the top right corner, next to Jellyfin's own.
+    const stateMark = state => '<div class="indicator hr-state hr-state-' + state + '" role="img" title="' + esc(t(state)) + '" aria-label="' + esc(t(state)) + '"><span class="material-icons indicatorIcon ' + (state === 'onServer' ? 'dns' : 'schedule') + '" aria-hidden="true"></span></div>';
+
+    // Jellyfin Enhanced moves its corner tags below an indicator box that stands beside them.
+    const TAG_SPACE = '<div class="cardIndicators"></div>';
+
     // The card Jellyfin draws itself (its cardBuilder.js). Inside an emby-itemscontainer its own code runs
     // play, watched, favourite and the menu, and Jellyfin Enhanced adds its tags as on any other card.
     function ownedCard(card, shape, title) {
@@ -303,7 +376,7 @@
         const over = 'cardOverlayButton cardOverlayButton-hover itemAction paper-icon-button-light';
         const icon = (name, more) => '<span class="material-icons cardOverlayButtonIcon ' + name + ' ' + (more || '') + '" aria-hidden="true"></span>';
         const played = !!u.Played, fav = !!u.IsFavorite, progress = u.PlayedPercentage > 0 && u.PlayedPercentage < 100;
-        let mark = '';
+        let mark = '';   // Jellyfin's own mark: episodes left, or watched
         if (u.UnplayedItemCount) mark = '<div class="countIndicator indicator">' + (u.UnplayedItemCount >= 100 ? '99+' : Number(u.UnplayedItemCount)) + '</div>';
         else if (played) mark = '<div class="playedIndicator indicator"><span class="material-icons indicatorIcon check" aria-hidden="true"></span></div>';
         const box = el('div');
@@ -311,10 +384,10 @@
             + (i.MediaType ? ' data-mediatype="' + esc(i.MediaType) + '"' : '') + (u.PlaybackPositionTicks ? ' data-positionticks="' + Number(u.PlaybackPositionTicks) + '"' : '') + '>'
             + '<div class="cardBox cardBox-bottompadded"><div class="cardScalable"><div class="cardPadder cardPadder-' + shape + '"></div>'
             + '<a href="' + url + '" data-action="link" class="cardImageContainer coveredImage cardContent itemAction" role="img" aria-label="' + esc(i.Name) + '">'
-            + (mark ? '<div class="cardIndicators">' + mark + '</div>' : '')
+            + '<div class="cardIndicators">' + stateMark('onServer') + mark + '</div>'
             + (card.poster ? '' : '<div class="cardText cardDefaultText">' + esc(i.Name) + '</div>')
             + (progress ? '<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear"><div class="itemProgressBar"><div class="itemProgressBarForeground" style="width:' + Number(u.PlayedPercentage) + '%"></div></div></div>' : '')
-            + '</a>'
+            + '</a>' + TAG_SPACE
             + (layout('desktop')
                 ? '<div class="cardOverlayContainer itemAction" data-action="link">'
                     + '<button is="paper-icon-button-light" class="' + over + ' cardOverlayFab-primary" data-action="resume">' + icon('play_arrow', 'cardOverlayButtonIcon-hover') + '</button>'
@@ -346,45 +419,39 @@
             .catch(err => { console.warn('[Home Rows] update failed', err); show(!on); });
     });
 
-    // A title that is not in the library: the same card, with a request button where play would be.
+    // A title that is not in the library: the same card, with + to request it where play would be, or - once requested.
     function wantedCard(card, shape, title) {
-        const key = keyOf(card.type, card.tmdb), box = el('div');
+        const box = el('div'), over = 'cardOverlayButton paper-icon-button-light hr-toggle ';
         box.innerHTML = '<div class="card ' + shape + 'Card hr-want' + (layout('desktop') ? ' card-hoverable' : '') + '"><div class="cardBox cardBox-bottompadded"><div class="cardScalable">'
             + '<div class="cardPadder cardPadder-' + shape + '"></div>'
             + '<div class="cardImageContainer coveredImage cardContent" role="button" tabindex="0" aria-label="' + esc(card.title) + '">' + (card.poster ? '' : '<div class="cardText cardDefaultText">' + esc(card.title) + '</div>') + '</div>'
-            + (layout('desktop') ? '<div class="cardOverlayContainer"><button type="button" tabindex="-1" class="cardOverlayButton cardOverlayButton-hover paper-icon-button-light cardOverlayFab-primary hr-fab" title="' + esc(t('request')) + '"><span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover add" aria-hidden="true"></span></button></div>' : '')
+            + (layout('desktop')
+                ? '<div class="cardOverlayContainer"><button type="button" class="' + over + 'cardOverlayButton-hover cardOverlayFab-primary"><span aria-hidden="true"></span></button><div class="cardOverlayButton-br flex"></div></div>'
+                : '<button type="button" class="' + over + 'cardOverlayButton-br"><span aria-hidden="true"></span></button>')
             + '</div><div class="cardText cardTextCentered cardText-first" title="' + esc(card.title) + '"><bdi>' + esc(title) + '</bdi></div>'
-            + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc([card.year, card.rating ? '\u2605 ' + Number(card.rating).toFixed(1) : ''].filter(Boolean).join(' \u00b7 ')) || '&nbsp;') + '</bdi></div><div class="hr-foot"></div></div></div>';
-        const e = box.firstChild, poster = e.querySelector('.cardImageContainer'), fab = e.querySelector('.hr-fab');
+            + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc([card.year, card.rating ? '\u2605 ' + Number(card.rating).toFixed(1) : ''].filter(Boolean).join(' \u00b7 ')) || '&nbsp;') + '</bdi></div></div></div>';
+        const e = box.firstChild, poster = e.querySelector('.cardImageContainer');
         if (card.poster) poster.style.backgroundImage = 'url("' + encodeURI(card.poster) + '")';
-        e.hrGenres = (card.raw && card.raw.genreIds) || [];
+        e.hrCard = card;
+        e.dataset.hrKey = keyOf(card.type, card.tmdb);
         e.querySelector('.cardScalable').onclick = () => openCard(card);
         poster.onkeydown = k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); openCard(card); } };
-
-        const b = button('hr-btn hr-req', t('request'));
-        b.dataset.key = key;
-        e.querySelector('.hr-foot').append(b);
-        if (card.requested || requested.has(key)) markRequested(b);
-        let armed = 0;
-        b.onclick = async () => {
-            if (!armed) {   // first click asks, second click sends
-                b.textContent = t(card.type === 'tv' ? 'confirmAll' : 'confirm');
-                b.classList.add('hr-armed');
-                armed = setTimeout(() => {
-                    armed = 0; b.classList.remove('hr-armed'); b.textContent = t('request');
-                }, 4000);
-                return;
-            }
-            clearTimeout(armed); armed = 0;
-            b.classList.remove('hr-armed');
-            b.disabled = true; b.textContent = t('sending');
-            try { await sendRequest(card); } catch (err) {
-                console.warn('[Home Rows] request failed', err);
-                b.disabled = false; b.textContent = t('failed');
-            }
-        };
-        if (fab) fab.onclick = k => { k.stopPropagation(); b.click(); };
+        e.querySelector('.hr-toggle').onclick = k => { k.stopPropagation(); toggleRequest(card); };
+        paintWanted(e);
         return e;
+    }
+
+    function paintWanted(e) {
+        const card = e.hrCard, on = isRequested(card), wait = busy.has(e.dataset.hrKey), b = e.querySelector('.hr-toggle');
+        const mark = e.querySelector('.cardIndicators');
+        if (on && !mark) e.querySelector('.cardImageContainer').insertAdjacentHTML('afterend', TAG_SPACE.replace('><', '>' + stateMark('requested') + '<'));
+        else if (!on && mark) mark.remove();
+        b.disabled = wait;
+        b.title = t(on ? 'cancel' : 'request');
+        b.setAttribute('aria-label', b.title + ': ' + card.title);
+        b.firstChild.className = 'material-icons cardOverlayButtonIcon ' + (layout('desktop') ? 'cardOverlayButtonIcon-hover ' : '') + (wait ? 'hourglass_empty' : on ? 'remove' : 'add');
+        if (on) addAppLink(e);
+        else { const a = e.querySelector('.hr-open-app'); if (a) a.remove(); }
     }
 
     const cardEl = (card, shape, rank) => (card.owned ? ownedCard : wantedCard)(card, shape, (rank ? rank + '. ' : '') + card.title);
@@ -400,7 +467,7 @@
         document.querySelectorAll('.hr-want:not([data-hr-tagged])').forEach(card => {
             card.dataset.hrTagged = '1';
             const box = el('div', 'genre-overlay-container');
-            for (const id of card.hrGenres || []) {
+            for (const id of (card.hrCard.raw && card.hrCard.raw.genreIds) || []) {
                 if (!GENRE_EN[id]) continue;
                 const tag = el('div', 'genre-tag'), name = genreNames.get(id) || GENRE_EN[id];
                 tag.title = name;
@@ -742,7 +809,7 @@
         if (!host || !host.querySelector('.verticalSection:not(.hr-row)') || building || !api() || !userId()) return;
         if (document.documentElement.classList.contains('layout-tv')) return;
         if (root && rootUser !== userId()) {   // another user signed in: drop everything personal
-            root.remove(); root = null; libraryPromise = seedsPromise = links = null; cache.clear(); requested.clear();
+            root.remove(); root = null; libraryPromise = seedsPromise = links = null; cache.clear(); remember();
         }
         if (root) {
             if (root.parentNode !== host) {

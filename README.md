@@ -1,6 +1,6 @@
 # Home Rows for Jellyfin 12
 
-- Rows below the home page banner: trending, "Because you watched", and genres that mix your movies with ones you can request. Cards are Jellyfin's own, and each row ends with a link to more.
+- Rows below the home page banner: trending, "Because you watched", and genres that mix your movies with ones you can request. Cards are Jellyfin's own, and each row ends with a link to more. Use + to request a title and - to remove the request; green marks what is on the server, orange what is requested.
 - Top list pages: Top 100 movies and shows, Romanian films, popular titles, hidden gems, best of each decade.
 - A Requests page for administrators, opened from the navbar: what each request is waiting for, the last search, download errors and history, with buttons to search again, pick a release, or replace a stuck download.
 
