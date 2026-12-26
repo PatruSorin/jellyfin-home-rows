@@ -14,7 +14,7 @@
             by: 'Requested by {0}', direct: 'Added directly', lastSearch: 'Last search {0}', never: 'Never searched', movie: 'Movie', show: 'Show', missingEps: '{0} episodes missing',
             sApproval: 'Waiting for approval', sDeclined: 'Declined', sNotSent: 'Approved, but not in {0}', sFailed: 'Download has a problem', sImport: 'Downloaded, but could not be added', sDown: 'Downloading',
             sPaused: 'Paused in the download client', sQueued: 'Queued', sImporting: 'Adding to library', sUnmonitored: 'Not monitored', sUnreleased: 'Not released yet', sNever: 'Never searched', sNotFound: 'No suitable release found',
-            dApproval: 'Approve this request to start looking for it.', dNotSent: 'Seerr approved this, but {0} does not have it. Open the request in Seerr and press Retry, and check the {0} settings there.',
+            dApproval: 'Approve this request to start looking for it.', dNotSent: 'Seerr approved this, but {0} does not have it. Try again adds it to {0} directly and starts a search. If this keeps happening, check the {0} settings in Seerr.',
             dFailed: 'This download is stuck or failed. Try another release: this one is removed and blocked, and a new search starts.', dImport: 'The files arrived, but {0} could not add them. The message below says why.',
             dDown: 'Nothing to do. It is added to your library when it finishes.', dPaused: 'Resume it in your download client, or try another release.', dQueued: 'It starts when the download client has a free slot.',
             dUnmonitored: '{0} ignores this title until monitoring is on.', dUnreleased: 'It is searched automatically once it is released.', dNever: 'No search has run for this title. Start one now.',
@@ -24,6 +24,7 @@
             pack: 'This affects every episode in the same download.', history: 'History', noHistory: 'Nothing has been tried yet.', downloads: 'Downloads', season: 'Season {0}', specials: 'Specials', allSeasons: 'All seasons',
             asking: 'Asking your indexers. This can take a minute…', noReleases: 'No releases found.', get: 'Download', seeders: '{0} seeders', days: '{0} days old', left: '{0} left', close: 'Close',
             find: 'Search titles', noMatch: 'No titles match your search.', notices: 'Notifications', again: 'Try again', againHint: 'Removes and blocks this download, then searches for another release',
+            hintSearch: 'Searches your indexers again', hintMonitor: 'Turns on monitoring, then searches', hintAdd: 'Adds this title to {0} and searches for it', added: 'Added with the {0} profile. The search has started.',
             grabbed: 'Sent to download client', downloadFolderImported: 'Added to library', seriesFolderImported: 'Added to library', movieFolderImported: 'Added to library', downloadFailed: 'Download failed',
             episodeFileDeleted: 'File deleted', movieFileDeleted: 'File deleted', episodeFileRenamed: 'File renamed', movieFileRenamed: 'File renamed', downloadIgnored: 'Download ignored'
         },
@@ -34,7 +35,7 @@
             by: 'Solicitat de {0}', direct: 'Adăugat direct', lastSearch: 'Ultima căutare {0}', never: 'Necăutat', movie: 'Film', show: 'Serial', missingEps: '{0} episoade lipsă',
             sApproval: 'Așteaptă aprobarea', sDeclined: 'Respins', sNotSent: 'Aprobat, dar lipsește din {0}', sFailed: 'Descărcarea are o problemă', sImport: 'Descărcat, dar nu a putut fi adăugat', sDown: 'Se descarcă',
             sPaused: 'În pauză în clientul de descărcare', sQueued: 'În coadă', sImporting: 'Se adaugă în bibliotecă', sUnmonitored: 'Nemonitorizat', sUnreleased: 'Încă nelansat', sNever: 'Necăutat', sNotFound: 'Nicio versiune potrivită',
-            dApproval: 'Aprobă solicitarea pentru a începe căutarea.', dNotSent: 'Seerr a aprobat titlul, dar {0} nu îl are. Deschide solicitarea în Seerr, apasă Retry și verifică acolo setările {0}.',
+            dApproval: 'Aprobă solicitarea pentru a începe căutarea.', dNotSent: 'Seerr a aprobat titlul, dar {0} nu îl are. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare. Dacă se repetă, verifică setările {0} din Seerr.',
             dFailed: 'Descărcarea e blocată sau a eșuat. Încearcă altă versiune: aceasta e ștearsă și blocată, apoi pornește o nouă căutare.', dImport: 'Fișierele au sosit, dar {0} nu le-a putut adăuga. Mesajul de mai jos spune de ce.',
             dDown: 'Nu e nimic de făcut. Se adaugă în bibliotecă la final.', dPaused: 'Reia descărcarea în client sau încearcă altă versiune.', dQueued: 'Pornește când clientul are un loc liber.',
             dUnmonitored: '{0} ignoră titlul până când pornești monitorizarea.', dUnreleased: 'Va fi căutat automat după lansare.', dNever: 'Titlul nu a fost căutat încă. Pornește o căutare.',
@@ -44,6 +45,7 @@
             pack: 'Afectează toate episoadele din aceeași descărcare.', history: 'Istoric', noHistory: 'Nu s-a încercat nimic încă.', downloads: 'Descărcări', season: 'Sezonul {0}', specials: 'Speciale', allSeasons: 'Toate sezoanele',
             asking: 'Se întreabă indexatoarele. Poate dura un minut…', noReleases: 'Nicio versiune găsită.', get: 'Descarcă', seeders: '{0} seederi', days: 'vechime {0} zile', left: 'mai sunt {0}', close: 'Închide',
             find: 'Caută titluri', noMatch: 'Niciun titlu nu corespunde căutării.', notices: 'Notificări', again: 'Încearcă din nou', againHint: 'Șterge și blochează această descărcare, apoi caută altă versiune',
+            hintSearch: 'Caută din nou în indexatoare', hintMonitor: 'Pornește monitorizarea, apoi caută', hintAdd: 'Adaugă titlul în {0} și îl caută', added: 'Adăugat cu profilul {0}. Căutarea a pornit.',
             grabbed: 'Trimis la descărcare', downloadFolderImported: 'Adăugat în bibliotecă', seriesFolderImported: 'Adăugat în bibliotecă', movieFolderImported: 'Adăugat în bibliotecă', downloadFailed: 'Descărcare eșuată',
             episodeFileDeleted: 'Fișier șters', movieFileDeleted: 'Fișier șters', episodeFileRenamed: 'Fișier redenumit', movieFileRenamed: 'Fișier redenumit', downloadIgnored: 'Descărcare ignorată'
         }
@@ -124,9 +126,13 @@
             }
             const pending = r.status === 1;
             // Approved or failed, not available, and unknown to an app that did answer: it never arrived there.
-            const notSent = [2, 4].includes(r.status) && ![4, 5].includes(media.status) && app.configured && !app.error && !(app.known || []).includes(media.tmdbId);
+            const notSent = !r.is4k && [2, 4].includes(r.status) && ![4, 5].includes(media.status) && app.configured && !app.error && !(app.known || []).includes(media.tmdbId);
             if (!pending && !notSent) continue;
-            const item = { service, tmdbId: media.tmdbId, title: '', by: who, added: r.createdAt, requestId: r.id, pending, notSent, downloads: [], seasons: [] };
+            const item = { service, tmdbId: media.tmdbId, title: '', by: who, added: r.createdAt, requestId: r.id, pending, notSent, downloads: [], seasons: [],
+                add: { tmdbId: media.tmdbId, tvdbId: media.tvdbId || null, profileId: r.profileId || null, rootFolder: r.rootFolder || null, seasons: (r.seasons || []).map(s => s.seasonNumber) } };
+            // Not there yet, so the button opens the app's own "add" page with this title filled in.
+            const term = service === 'radarr' ? 'tmdb:' + media.tmdbId : media.tvdbId ? 'tvdb:' + media.tvdbId : '';
+            if (app.addLink) item.link = app.addLink + (term ? '?term=' + encodeURIComponent(term) : '');
             byKey.set(service + media.tmdbId, item);
             items.push(item);
         }
@@ -197,6 +203,29 @@
     const removeCall = (i, d, retry) => call('POST', i.service + '/Queue/' + d.id + '/Remove?retry=' + retry + '&id=' + i.id
         + (i.service === 'sonarr' && d.season != null ? '&season=' + d.season : ''));
 
+    const approveCall = i => call('POST', '/JellyfinEnhanced/arr/requests/' + i.requestId + '/approve');
+
+    // What "Try again" does depends on how far the title got.
+    function retryFor(i) {
+        const searched = () => t('searchStarted'), base = i.service + '/' + i.id;
+        if (i.notSent) return { hint: t('hintAdd', appName(i.service)), ask: true, run: () => call('POST', i.service + '/Add', i.add), done: r => r && r.profile ? t('added', r.profile) : searched() };
+        if (!i.id) return null;
+        if (i.downloads.length) {
+            const all = packs(i), stuck = all.filter(p => isStuck(p.d));
+            return { hint: t('againHint'), ask: true, done: searched, run: async () => { for (const p of stuck.length ? stuck : all) await removeCall(i, p.d, true); } };
+        }
+        if (!i.monitored) return { hint: t('hintMonitor'), ask: true, done: searched, run: async () => { await call('POST', base + '/Monitor'); await call('POST', base + '/Search'); } };
+        return { hint: t('hintSearch'), done: searched, run: () => call('POST', base + '/Search') };
+    }
+
+    function retryButton(i, cls, out) {
+        const r = retryFor(i), b = button('hr-pill ' + cls, t('again'));
+        const go = () => act(b, r.run, x => { setTimeout(load, 4000); return r.done(x); }, out);
+        b.title = r.hint;
+        if (r.ask) confirmed(b, go); else b.onclick = go;
+        return b;
+    }
+
     function rowFor(i) {
         const row = el('div', 'hr-item'), open = button('hr-open');
         row.dataset.key = i.service + i.tmdbId;
@@ -214,18 +243,11 @@
 
         const side = el('div', 'hr-rowside'), actions = el('div', 'hr-rowactions'), out = el('p', 'hr-note');
         out.setAttribute('aria-live', 'polite');
-        const started = () => { setTimeout(load, 4000); return t('searchStarted'); };
-        const stuck = i.id ? packs(i).filter(p => isStuck(p.d)) : [];
-        if (stuck.length) {
-            const b = button('hr-pill hr-again', t('again'));
-            b.title = t('againHint');
-            confirmed(b, () => act(b, async () => { for (const p of stuck) await removeCall(i, p.d, true); }, started, out));
+        if (i.pending) {   // nothing to retry before it is approved
+            const b = button('hr-pill hr-again', t('approve'));
+            b.onclick = () => act(b, () => approveCall(i), () => { setTimeout(load, 4000); return t('approved'); }, out);
             actions.append(b);
-        } else if (i.id && i.state.group === 'missing') {
-            const b = button('hr-pill hr-again', t('search'));
-            b.onclick = () => act(b, () => call('POST', i.service + '/' + i.id + '/Search'), started, out);
-            actions.append(b);
-        }
+        } else if (retryFor(i)) actions.append(retryButton(i, 'hr-again', out));
         if (i.link) actions.append(HR.appLink(appName(i.service), i.link));
         side.append(actions, out);
         row.append(open, side);
@@ -397,8 +419,9 @@
         const add = (label, cls) => { const b = button('hr-pill ' + (cls || ''), label); actions.append(b); return b; };
         if (i.requestId && i.pending) {
             const b = add(t('approve'), 'hr-primary');
-            b.onclick = () => act(b, () => call('POST', '/JellyfinEnhanced/arr/requests/' + i.requestId + '/approve'), () => { actions.remove(); return later(t('approved')); }, out);
+            b.onclick = () => act(b, () => approveCall(i), () => { actions.remove(); return later(t('approved')); }, out);
         }
+        if (i.notSent) actions.append(retryButton(i, 'hr-primary', out));
         if (i.id) {
             if (!i.monitored) {
                 const b = add(t('monitor'), 'hr-primary');

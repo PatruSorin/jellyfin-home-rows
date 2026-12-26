@@ -145,6 +145,66 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
         return Done();
     });
 
+    /// <summary>Adds a title that Seerr approved but Radarr or Sonarr does not have, and searches for it.</summary>
+    [HttpPost(Service + "/Add")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Add(string service, [FromBody] AddRequest request, CancellationToken ct) => Run(async () =>
+    {
+        var movies = service == "radarr";
+        var (path, name) = movies ? ("movie", "Radarr") : ("series", "Sonarr");
+        if (!movies && request.TvdbId is not > 0)
+        {
+            throw new ArrException("Seerr has no TVDB number for this show, so it has to be added in Sonarr itself.");
+        }
+
+        var lookup = arr.GetAsync(service, movies ? $"movie/lookup/tmdb?tmdbId={request.TmdbId}" : $"series/lookup?term=tvdb:{request.TvdbId}", ct, 60);
+        var profiles = arr.GetAsync(service, "qualityprofile", ct);
+        var folders = arr.GetAsync(service, "rootfolder", ct);
+        var library = arr.GetAsync(service, path, ct, 60);
+        await Task.WhenAll(lookup, profiles, folders, library).ConfigureAwait(false);
+
+        var title = (lookup.Result as JsonArray)?.FirstOrDefault() as JsonObject ?? lookup.Result as JsonObject
+            ?? throw new ArrException($"{name} could not find this title.");
+        if (Number(title, "id") > 0)
+        {
+            return await SearchAsync(service, Number(title, "id"), null, ct).ConfigureAwait(false);
+        }
+
+        // The request's own choice when it is still valid, otherwise what most titles here use.
+        var owned = (library.Result as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var profile = Choose(profiles.Result, p => Number(p, "id") == request.ProfileId, p => owned.Count(x => Number(x, "qualityProfileId") == Number(p, "id")));
+        var folder = Choose(folders.Result, f => Trim(Text(f, "path")) == Trim(request.RootFolder), f => owned.Count(x => Text(x, "path").StartsWith(Trim(Text(f, "path")) + "/", StringComparison.Ordinal)));
+        if (profile is null || folder is null)
+        {
+            throw new ArrException($"{name} has no quality profile or root folder to add this title with.");
+        }
+
+        var item = (JsonObject)title.DeepClone();
+        item["qualityProfileId"] = Number(profile, "id");
+        item["rootFolderPath"] = Text(folder, "path");
+        item["monitored"] = true;
+        if (movies)
+        {
+            item["minimumAvailability"] = "released";
+            item["addOptions"] = new JsonObject { ["searchForMovie"] = true };
+        }
+        else
+        {
+            var wanted = request.Seasons ?? [];
+            foreach (var season in (item["seasons"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                var number = Number(season, "seasonNumber");
+                season["monitored"] = wanted.Length > 0 ? wanted.Contains(number) : number > 0;
+            }
+
+            item["seasonFolder"] = true;
+            item["addOptions"] = new JsonObject { ["searchForMissingEpisodes"] = true };
+        }
+
+        await arr.SendAsync(service, HttpMethod.Post, path, item, ct, 60).ConfigureAwait(false);
+        return new JsonObject { ["ok"] = true, ["profile"] = Text(profile, "name"), ["folder"] = Text(folder, "path") };
+    });
+
     /// <summary>Asks the download client for its current state and imports anything that is finished.</summary>
     [HttpPost("Refresh")]
     [Authorize(Policy = Admin)]
@@ -178,6 +238,14 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
     private static bool Flag(JsonNode? node, string name) => (node as JsonObject)?[name] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
     private static int Number(JsonNode? node, string name) => (node as JsonObject)?[name] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+
+    private static string Trim(string? path) => (path ?? string.Empty).TrimEnd('/', '\\');
+
+    private static JsonObject? Choose(JsonNode? list, Func<JsonObject, bool> asked, Func<JsonObject, int> used)
+    {
+        var all = (list as JsonArray ?? []).OfType<JsonObject>().ToList();
+        return all.FirstOrDefault(asked) ?? all.MaxBy(used);
+    }
 
     private static string EpisodeLabel(JsonNode? e) => e is null ? string.Empty
         : string.Create(CultureInfo.InvariantCulture, $"S{Number(e, "seasonNumber"):00}E{Number(e, "episodeNumber"):00}");
@@ -289,6 +357,7 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
                 ["items"] = items,
                 ["known"] = known,
                 ["queueLink"] = arr.Link(service, "activity/queue"),
+                ["addLink"] = arr.Link(service, "add/new"),
                 ["unmatched"] = new JsonArray([.. downloads[0].Select(Download)]),
                 ["health"] = new JsonArray([.. (health.Result as JsonArray ?? []).Select(h => new JsonObject { ["type"] = Text(h, "type"), ["message"] = Text(h, "message") })])
             };
@@ -296,7 +365,7 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
         catch (ArrException e)
         {
             // One app being down must not hide the other one.
-            return new JsonObject { ["configured"] = true, ["error"] = e.Message, ["items"] = new JsonArray() };
+            return new JsonObject { ["configured"] = true, ["error"] = e.Message, ["addLink"] = arr.Link(service, "add/new"), ["items"] = new JsonArray() };
         }
     }
 
@@ -345,4 +414,6 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
     }
 
     public record GrabRequest(string Guid, int IndexerId);
+
+    public record AddRequest(int TmdbId, int? TvdbId, int? ProfileId, string? RootFolder, int[]? Seasons);
 }
