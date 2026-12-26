@@ -17,20 +17,20 @@
         en: {
             trending: 'Trending now', because: 'Because you watched {0}', lists: 'Top lists', request: 'Request',
             confirm: 'Confirm?', confirmAll: 'All seasons?', sending: 'Sending\u2026', requested: 'Requested', failed: 'Failed, retry',
-            inLibrary: 'In library', close: 'Close', loading: 'Loading\u2026', empty: 'Nothing to show here.',
+            close: 'Close', loading: 'Loading\u2026', empty: 'Nothing to show here.',
             error: 'Could not load this list from Seerr.', needUpdate: 'This list needs Jellyfin Enhanced 12.20 or newer.',
             topMovies: 'Top 100 movies', topShows: 'Top 100 shows', popMovies: 'Popular movies', popShows: 'Popular shows',
             gems: 'Hidden gems', recent: 'Best of the 2020s', d2010: 'Best of the 2010s', d2000: 'Best of the 2000s', d1990: 'Best of the 1990s', classics: 'Classics before 1980',
-            left: 'Scroll left', right: 'Scroll right', openIn: 'Open in {0}'
+            romanian: 'Romanian films', more: 'More', moreOf: 'More: {0}', openIn: 'Open in {0}'
         },
         ro: {
             trending: '\u00cen tendin\u021be acum', because: 'Pentru c\u0103 ai v\u0103zut {0}', lists: 'Topuri', request: 'Solicit\u0103',
             confirm: 'Confirmi?', confirmAll: 'Toate sezoanele?', sending: 'Se trimite\u2026', requested: 'Solicitat', failed: 'Eroare, re\u00eencearc\u0103',
-            inLibrary: '\u00cen bibliotec\u0103', close: '\u00cenchide', loading: 'Se \u00eencarc\u0103\u2026', empty: 'Nimic de afi\u0219at aici.',
+            close: '\u00cenchide', loading: 'Se \u00eencarc\u0103\u2026', empty: 'Nimic de afi\u0219at aici.',
             error: 'Lista nu a putut fi \u00eenc\u0103rcat\u0103 din Seerr.', needUpdate: 'Lista necesit\u0103 Jellyfin Enhanced 12.20 sau mai nou.',
             topMovies: 'Top 100 filme', topShows: 'Top 100 seriale', popMovies: 'Filme populare', popShows: 'Seriale populare',
             gems: 'Comori ascunse', recent: 'Cele mai bune din anii 2020', d2010: 'Cele mai bune din anii 2010', d2000: 'Cele mai bune din anii 2000', d1990: 'Cele mai bune din anii 1990', classics: 'Clasice de dinainte de 1980',
-            left: 'Deruleaz\u0103 la st\u00e2nga', right: 'Deruleaz\u0103 la dreapta', openIn: 'Deschide \u00een {0}'
+            romanian: 'Filme rom\u00e2ne\u0219ti', more: 'Mai multe', moreOf: 'Mai multe: {0}', openIn: 'Deschide \u00een {0}'
         }
     };
     const t = (key, arg) => {
@@ -73,7 +73,7 @@
     function library() {
         if (!libraryPromise) {
             libraryPromise = Promise.resolve(api().getItems(userId(), {
-                IncludeItemTypes: 'Movie,Series', Recursive: true, Fields: 'ProviderIds,Genres',
+                IncludeItemTypes: 'Movie,Series', Recursive: true, Fields: 'ProviderIds,Genres,ProductionLocations',
                 EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableTotalRecordCount: false
             })).then(r => {
                 const items = r.Items || [], byTmdb = new Map();
@@ -89,7 +89,7 @@
     }
 
     const fromLibrary = i => ({
-        owned: true, itemId: i.Id, title: i.Name, year: i.ProductionYear || '',
+        owned: true, item: i, itemId: i.Id, title: i.Name, year: i.ProductionYear || '',
         type: i.Type === 'Series' ? 'tv' : 'movie', tmdb: i.ProviderIds && i.ProviderIds.Tmdb,
         poster: i.ImageTags && i.ImageTags.Primary
             ? api().getUrl('Items/' + i.Id + '/Images/Primary', { fillWidth: 342, quality: 90, tag: i.ImageTags.Primary }) : ''
@@ -183,6 +183,25 @@
         return mix(owned, wanted);
     }
 
+    // Jellyfin knows the original language only of titles refreshed recently, so the first country is the fallback.
+    const isRomanian = i => i.Type === 'Movie' && (i.OriginalLanguage ? /^(ro|ron|rum)\b/i.test(i.OriginalLanguage) : /^rom[a\u00e2]nia$/i.test((i.ProductionLocations || [])[0] || ''));
+
+    // One page of Romanian films; the first starts with the ones in the library.
+    async function romanianPage(n) {
+        const lib = await library();
+        const all = await seerr('/discover/movies?page=' + n + '&language=ro');
+        const films = clean(all).filter(r => r.originalLanguage === 'ro');
+        // Older Jellyfin Enhanced versions silently ignore the language, so check the answer.
+        if (n === 1 && all.length && !films.length) throw Object.assign(new Error('language ignored'), { outdated: true });
+        const cards = films.map(r => fromSeerr(r, lib));
+        return { cards: n === 1 ? lib.items.filter(isRomanian).map(fromLibrary).concat(cards) : cards, end: !all.length };
+    }
+
+    async function feedPage(path, n) {
+        const lib = await library(), all = await seerr(path + '?page=' + n);
+        return { cards: clean(all).map(r => fromSeerr(r, lib)), end: !all.length };
+    }
+
     // ---------- Radarr and Sonarr links (administrators only) ----------
     let admin = null, adminFor = null, links = null;
     async function isAdmin() {
@@ -264,82 +283,198 @@
     };
     const button = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; return b; };
 
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const layout = name => document.documentElement.classList.contains('layout-' + name);
+    // Jellyfin's card sizes: one for rows, one for grids.
+    const ROW = 'overflowPortrait', GRID = 'portrait';
+
     function openCard(card) {
-        if (card.owned) {
-            closePage();
-            window.location.hash = '#/details?id=' + card.itemId + '&serverId=' + api().serverId();
-            return;
-        }
         const info = window.JellyfinEnhanced && window.JellyfinEnhanced.jellyseerrMoreInfo;
         if (info && typeof info.open === 'function') info.open(Number(card.tmdb), card.type);
         else window.open('https://www.themoviedb.org/' + card.type + '/' + Number(card.tmdb), '_blank', 'noopener');
     }
 
-    function cardEl(card, rank) {
-        const box = el('div', 'hr-card');
-        const poster = button('hr-poster');
-        poster.setAttribute('aria-label', card.title);
-        if (card.poster) {
-            const img = el('img');
-            img.loading = 'lazy'; img.alt = ''; img.src = card.poster;
-            img.onerror = () => { img.remove(); poster.prepend(el('span', 'hr-noimg', card.title)); };
-            poster.append(img);
-        } else poster.append(el('span', 'hr-noimg', card.title));
-        if (rank) poster.append(el('span', 'hr-rank', rank));
-        if (card.owned) poster.append(el('span', 'hr-tag', t('inLibrary')));
-        poster.onclick = () => openCard(card);
-        const meta = [card.year, card.rating ? '\u2605 ' + Number(card.rating).toFixed(1) : ''].filter(Boolean).join('  \u00b7  ');
-        const name = el('div', 'hr-name', card.title);
-        name.title = card.title;
-        box.append(poster, name, el('div', 'hr-meta', meta || '\u00a0'));
-
-        if (!card.owned) {
-            const key = keyOf(card.type, card.tmdb);
-            const b = button('hr-btn hr-req', t('request'));
-            b.dataset.key = key;
-            const foot = el('div', 'hr-foot');
-            foot.append(b);
-            if (card.requested || requested.has(key)) markRequested(b);
-            let armed = 0;
-            b.onclick = async () => {
-                if (!armed) {   // first click asks, second click sends
-                    b.textContent = t(card.type === 'tv' ? 'confirmAll' : 'confirm');
-                    b.classList.add('hr-armed');
-                    armed = setTimeout(() => {
-                        armed = 0; b.classList.remove('hr-armed'); b.textContent = t('request');
-                    }, 4000);
-                    return;
-                }
-                clearTimeout(armed); armed = 0;
-                b.classList.remove('hr-armed');
-                b.disabled = true; b.textContent = t('sending');
-                try { await sendRequest(card); } catch (e) {
-                    console.warn('[Home Rows] request failed', e);
-                    b.disabled = false; b.textContent = t('failed');
-                }
-            };
-            box.append(foot);
-        }
-        return box;
+    // The card Jellyfin draws itself (its cardBuilder.js). Inside an emby-itemscontainer its own code runs
+    // play, watched, favourite and the menu, and Jellyfin Enhanced adds its tags as on any other card.
+    function ownedCard(card, shape, title) {
+        const i = card.item, u = i.UserData || {}, server = esc(i.ServerId || api().serverId()), id = esc(i.Id), type = esc(i.Type);
+        const url = '#/details?id=' + id + '&serverId=' + server;
+        const ref = 'data-id="' + id + '" data-serverid="' + server + '"';
+        const over = 'cardOverlayButton cardOverlayButton-hover itemAction paper-icon-button-light';
+        const icon = (name, more) => '<span class="material-icons cardOverlayButtonIcon ' + name + ' ' + (more || '') + '" aria-hidden="true"></span>';
+        const played = !!u.Played, fav = !!u.IsFavorite, progress = u.PlayedPercentage > 0 && u.PlayedPercentage < 100;
+        let mark = '';
+        if (u.UnplayedItemCount) mark = '<div class="countIndicator indicator">' + (u.UnplayedItemCount >= 100 ? '99+' : Number(u.UnplayedItemCount)) + '</div>';
+        else if (played) mark = '<div class="playedIndicator indicator"><span class="material-icons indicatorIcon check" aria-hidden="true"></span></div>';
+        const box = el('div');
+        box.innerHTML = '<div class="card ' + shape + 'Card card-withuserdata' + (layout('desktop') ? ' card-hoverable' : '') + '" ' + ref + ' data-type="' + type + '" data-isfolder="' + !!i.IsFolder + '"'
+            + (i.MediaType ? ' data-mediatype="' + esc(i.MediaType) + '"' : '') + (u.PlaybackPositionTicks ? ' data-positionticks="' + Number(u.PlaybackPositionTicks) + '"' : '') + '>'
+            + '<div class="cardBox cardBox-bottompadded"><div class="cardScalable"><div class="cardPadder cardPadder-' + shape + '"></div>'
+            + '<a href="' + url + '" data-action="link" class="cardImageContainer coveredImage cardContent itemAction" role="img" aria-label="' + esc(i.Name) + '">'
+            + (mark ? '<div class="cardIndicators">' + mark + '</div>' : '')
+            + (card.poster ? '' : '<div class="cardText cardDefaultText">' + esc(i.Name) + '</div>')
+            + (progress ? '<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear"><div class="itemProgressBar"><div class="itemProgressBarForeground" style="width:' + Number(u.PlayedPercentage) + '%"></div></div></div>' : '')
+            + '</a>'
+            + (layout('desktop')
+                ? '<div class="cardOverlayContainer itemAction" data-action="link">'
+                    + '<button is="paper-icon-button-light" class="' + over + ' cardOverlayFab-primary" data-action="resume">' + icon('play_arrow', 'cardOverlayButtonIcon-hover') + '</button>'
+                    + '<div class="cardOverlayButton-br flex">'
+                    + '<button is="emby-playstatebutton" type="button" data-action="none" class="' + over + (played ? ' playstatebutton-played' : '') + '" ' + ref + ' data-itemtype="' + type + '" data-played="' + played + '">' + icon('check', 'cardOverlayButtonIcon-hover' + (played ? ' playstatebutton-icon-played' : '')) + '</button>'
+                    + '<button is="emby-ratingbutton" type="button" data-action="none" class="' + over + (fav ? ' ratingbutton-withrating' : '') + '" ' + ref + ' data-itemtype="' + type + '" data-likes="' + (u.Likes == null ? '' : !!u.Likes) + '" data-isfavorite="' + fav + '">' + icon('favorite', 'cardOverlayButtonIcon-hover' + (fav ? ' ratingbutton-icon-withrating' : '')) + '</button>'
+                    + '<button is="paper-icon-button-light" class="' + over + '" data-action="menu">' + icon('more_vert', 'cardOverlayButtonIcon-hover') + '</button>'
+                    + '</div></div>'
+                : '<button is="paper-icon-button-light" class="cardOverlayButton cardOverlayButton-br itemAction" data-action="play">' + icon('play_arrow') + '</button>')
+            + '</div><div class="cardText cardTextCentered cardText-first"><bdi><a href="' + url + '" ' + ref + ' data-type="' + type + '" data-isfolder="' + !!i.IsFolder + '" data-action="link" class="itemAction textActionButton" title="' + esc(i.Name) + '">' + esc(title) + '</a></bdi></div>'
+            + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc(card.year) || '&nbsp;') + '</bdi></div></div></div>';
+        if (card.poster) box.querySelector('.cardImageContainer').style.backgroundImage = 'url("' + encodeURI(card.poster) + '")';
+        return box.firstChild;
     }
 
-    function rowEl(title, load, eager) {
-        const row = el('section', 'hr-row');
-        const head = el('div', 'hr-head');
-        const strip = el('div', 'hr-strip');
-        const nav = el('div', 'hr-nav');
-        for (const [dir, sign, label] of [[-1, '\u2039', 'left'], [1, '\u203a', 'right']]) {
-            const b = button('hr-arrow', sign);
-            b.setAttribute('aria-label', t(label));
-            b.onclick = () => strip.scrollBy({ left: dir * strip.clientWidth * 0.85, behavior: 'smooth' });
-            nav.append(b);
+    // Jellyfin loads the code of the tick and the heart only once it has drawn a card with them itself.
+    document.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('.hr-items button[is="emby-playstatebutton"], .hr-items button[is="emby-ratingbutton"]');
+        if (!b || typeof b.setItem === 'function') return;
+        const tick = b.getAttribute('is') === 'emby-playstatebutton', data = tick ? 'played' : 'isfavorite', cls = tick ? 'playstatebutton' : 'ratingbutton';
+        const on = b.dataset[data] !== 'true', id = b.dataset.id;
+        const show = v => {
+            b.dataset[data] = v;
+            b.classList.toggle(cls + (tick ? '-played' : '-withrating'), v);
+            b.firstChild.classList.toggle(cls + (tick ? '-icon-played' : '-icon-withrating'), v);
+        };
+        show(on);
+        Promise.resolve(!tick ? api().updateFavoriteStatus(userId(), id, on) : on ? api().markPlayed(userId(), id, new Date()) : api().markUnplayed(userId(), id, new Date()))
+            .catch(err => { console.warn('[Home Rows] update failed', err); show(!on); });
+    });
+
+    // A title that is not in the library: the same card, with a request button where play would be.
+    function wantedCard(card, shape, title) {
+        const key = keyOf(card.type, card.tmdb), box = el('div');
+        box.innerHTML = '<div class="card ' + shape + 'Card hr-want' + (layout('desktop') ? ' card-hoverable' : '') + '"><div class="cardBox cardBox-bottompadded"><div class="cardScalable">'
+            + '<div class="cardPadder cardPadder-' + shape + '"></div>'
+            + '<div class="cardImageContainer coveredImage cardContent" role="button" tabindex="0" aria-label="' + esc(card.title) + '">' + (card.poster ? '' : '<div class="cardText cardDefaultText">' + esc(card.title) + '</div>') + '</div>'
+            + (layout('desktop') ? '<div class="cardOverlayContainer"><button type="button" tabindex="-1" class="cardOverlayButton cardOverlayButton-hover paper-icon-button-light cardOverlayFab-primary hr-fab" title="' + esc(t('request')) + '"><span class="material-icons cardOverlayButtonIcon cardOverlayButtonIcon-hover add" aria-hidden="true"></span></button></div>' : '')
+            + '</div><div class="cardText cardTextCentered cardText-first" title="' + esc(card.title) + '"><bdi>' + esc(title) + '</bdi></div>'
+            + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc([card.year, card.rating ? '\u2605 ' + Number(card.rating).toFixed(1) : ''].filter(Boolean).join(' \u00b7 ')) || '&nbsp;') + '</bdi></div><div class="hr-foot"></div></div></div>';
+        const e = box.firstChild, poster = e.querySelector('.cardImageContainer'), fab = e.querySelector('.hr-fab');
+        if (card.poster) poster.style.backgroundImage = 'url("' + encodeURI(card.poster) + '")';
+        e.hrGenres = (card.raw && card.raw.genreIds) || [];
+        e.querySelector('.cardScalable').onclick = () => openCard(card);
+        poster.onkeydown = k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); openCard(card); } };
+
+        const b = button('hr-btn hr-req', t('request'));
+        b.dataset.key = key;
+        e.querySelector('.hr-foot').append(b);
+        if (card.requested || requested.has(key)) markRequested(b);
+        let armed = 0;
+        b.onclick = async () => {
+            if (!armed) {   // first click asks, second click sends
+                b.textContent = t(card.type === 'tv' ? 'confirmAll' : 'confirm');
+                b.classList.add('hr-armed');
+                armed = setTimeout(() => {
+                    armed = 0; b.classList.remove('hr-armed'); b.textContent = t('request');
+                }, 4000);
+                return;
+            }
+            clearTimeout(armed); armed = 0;
+            b.classList.remove('hr-armed');
+            b.disabled = true; b.textContent = t('sending');
+            try { await sendRequest(card); } catch (err) {
+                console.warn('[Home Rows] request failed', err);
+                b.disabled = false; b.textContent = t('failed');
+            }
+        };
+        if (fab) fab.onclick = k => { k.stopPropagation(); b.click(); };
+        return e;
+    }
+
+    const cardEl = (card, shape, rank) => (card.owned ? ownedCard : wantedCard)(card, shape, (rank ? rank + '. ' : '') + card.title);
+
+    // Genre tags of titles outside the library. Jellyfin Enhanced tags library items only, so this hands it the
+    // genres and it draws them with its own icons, place and style, if the user has its genre tags on.
+    const GENRE_EN = { 28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary', 18: 'Drama', 10751: 'Family', 14: 'Fantasy', 36: 'History', 27: 'Horror', 10402: 'Music', 9648: 'Mystery', 10749: 'Romance', 878: 'Science Fiction', 10770: 'TV Movie', 53: 'Thriller', 10752: 'War', 37: 'Western',
+        10759: 'Action & Adventure', 10762: 'Kids', 10763: 'News', 10764: 'Reality-TV', 10765: 'Sci-Fi & Fantasy', 10766: 'Soap', 10767: 'Talk', 10768: 'War & Politics' };
+    const genreNames = new Map();   // names as the library writes them
+    function tagWanted() {
+        const je = window.JellyfinEnhanced, tags = je && je.core && je.core.tagLayout;
+        if (!tags || !je.genreTags || typeof tags.commitGroup !== 'function' || !(je.currentSettings && je.currentSettings.genreTagsEnabled)) return;
+        document.querySelectorAll('.hr-want:not([data-hr-tagged])').forEach(card => {
+            card.dataset.hrTagged = '1';
+            const box = el('div', 'genre-overlay-container');
+            for (const id of card.hrGenres || []) {
+                if (!GENRE_EN[id]) continue;
+                const tag = el('div', 'genre-tag'), name = genreNames.get(id) || GENRE_EN[id];
+                tag.title = name;
+                tag.dataset.jeGenre = je.genreTags.labelFor(GENRE_EN[id]);
+                tag.append(el('span', 'je-msym-outlined', je.genreTags.iconFor(GENRE_EN[id])), el('span', 'genre-text', name));
+                box.append(tag);
+            }
+            try { tags.commitGroup(card.querySelector('.cardScalable'), 'genre', box); } catch (e) { console.warn('[Home Rows] genre tags', e); }
+        });
+    }
+
+    // The last card of a row, leading to the full page.
+    function moreCard(title, open) {
+        const box = el('div');
+        box.innerHTML = '<div class="card ' + ROW + 'Card' + (layout('desktop') ? ' card-hoverable' : '') + '"><div class="cardBox cardBox-bottompadded"><div class="cardScalable"><div class="cardPadder cardPadder-' + ROW + '"></div>'
+            + '<button type="button" class="cardContent hr-more"><span class="material-icons arrow_forward" aria-hidden="true"></span><span></span></button></div>'
+            + '<div class="cardText cardTextCentered cardText-first"><bdi></bdi></div><div class="cardText cardTextCentered cardText-secondary">&nbsp;</div></div></div>';
+        const b = box.querySelector('button');
+        b.lastChild.textContent = t('more');
+        b.setAttribute('aria-label', t('moreOf', title));
+        b.onclick = open;
+        box.querySelector('bdi').textContent = title;
+        return box.firstChild;
+    }
+
+    function tileEl(title, i, open) {
+        const box = el('div');
+        box.innerHTML = '<div class="card overflowSmallBackdropCard"><div class="cardBox"><div class="cardScalable"><div class="cardPadder cardPadder-overflowSmallBackdrop"></div>'
+            + '<button type="button" class="cardContent hr-tile hr-c' + (i % 5) + '"></button></div></div></div>';
+        const b = box.querySelector('button');
+        b.textContent = title;
+        b.onclick = open;
+        return box.firstChild;
+    }
+
+    // A section like Jellyfin's own; with a page to open, its title is a link to it.
+    function rowShell(title, open) {
+        const row = el('div', 'verticalSection hr-row');
+        const head = el('div', 'sectionTitleContainer sectionTitleContainer-cards padded-left');
+        const h = el('h2', 'sectionTitle sectionTitle-cards', title);
+        if (open) {
+            const b = button('more button-flat button-flat-mini sectionTitleTextButton hr-titlelink');
+            const arrow = el('span', 'material-icons chevron_right');
+            arrow.setAttribute('aria-hidden', 'true');
+            b.append(h, arrow);
+            b.onclick = open;
+            head.append(b);
+        } else head.append(h);
+        row.append(head);
+        return row;
+    }
+
+    // Jellyfin's scroller: it adds the left and right buttons itself.
+    function fillRow(row, cards, items) {
+        const box = el('div');
+        box.innerHTML = '<div is="emby-scroller" class="padded-top-focusscale padded-bottom-focusscale" data-centerfocus="true"><div '
+            + (items ? 'is="emby-itemscontainer" class="itemsContainer scrollSlider focuscontainer-x hr-items"' : 'class="scrollSlider focuscontainer-x hr-slider"') + '></div></div>';
+        box.querySelector('.scrollSlider').append(...cards);
+        row.append(box.firstChild);
+    }
+
+    function rowEl(title, load, open, eager) {
+        const row = rowShell(title, open);
+        const wait = el('div', 'hr-wait padded-left');
+        for (let i = 0; i < 10; i++) {
+            const c = el('div', 'card ' + ROW + 'Card');
+            c.innerHTML = '<div class="cardBox cardBox-bottompadded"><div class="cardScalable"><div class="cardPadder cardPadder-' + ROW + '"></div><div class="cardContent hr-skeleton"></div></div><div class="cardText">&nbsp;</div><div class="cardText">&nbsp;</div></div>';
+            wait.append(c);
         }
-        head.append(el('h2', 'hr-title', title), nav);
-        for (let i = 0; i < 8; i++) strip.append(el('div', 'hr-card hr-skeleton'));
-        row.append(head, strip);
+        row.append(wait);
         const run = () => load().then(cards => {
             if (!cards.length) return row.remove();
-            strip.replaceChildren(...cards.map(c => cardEl(c)));
+            wait.remove();
+            fillRow(row, cards.map(c => cardEl(c, ROW)).concat(moreCard(title, open)), true);
         }).catch(e => { console.warn('[Home Rows] ' + title, e); row.remove(); });
         if (eager) run();
         else {
@@ -357,6 +492,7 @@
     const LISTS = [
         { key: 'topMovies', kind: 'movies', query: best(CONFIG.topMovieVotes), votes: CONFIG.topMovieVotes, ranked: true },
         { key: 'topShows', kind: 'tv', query: best(CONFIG.topShowVotes), votes: CONFIG.topShowVotes, ranked: true },
+        { key: 'romanian', feed: romanianPage },
         { key: 'popMovies', kind: 'movies', query: '', votes: 0 },
         { key: 'popShows', kind: 'tv', query: '', votes: 0 },
         { key: 'gems', kind: 'movies', query: best(300) + '&voteCountLte=1500', votes: 300, maxVotes: 1500 },
@@ -426,9 +562,71 @@
         top.append(el('h1', 'hr-pagetitle', title), close);
         page.setAttribute('aria-label', title);
         page.replaceChildren(top, ...content);
+        page.onscroll = null;
         page.scrollTop = 0;
         close.focus({ preventScroll: true });
         return page;
+    }
+
+    function gridEl() {
+        const box = el('div');
+        box.innerHTML = '<div is="emby-itemscontainer" class="itemsContainer vertical-wrap hr-items hr-grid"></div>';
+        return box.firstChild;
+    }
+
+    const noteEl = () => {
+        const note = el('p', 'hr-note', t('loading'));
+        note.setAttribute('aria-live', 'polite');
+        return note;
+    };
+
+    // A page that keeps loading as you scroll. load(n) gives { cards, end }.
+    function openFeed(title, load, chips) {
+        const grid = gridEl(), note = noteEl(), seen = new Set();
+        showPage(title, (chips ? [chips] : []).concat(grid, note));
+        let n = 0, busy = false, done = false;
+        const near = () => page.scrollHeight - page.scrollTop - page.clientHeight < 1200;
+        const more = async () => {
+            if (busy) return;
+            busy = true;
+            while (!done && grid.isConnected && near()) {
+                note.textContent = t('loading');
+                try {
+                    const r = await load(n + 1);
+                    n++;
+                    const fresh = r.cards.filter(c => { const k = c.tmdb ? keyOf(c.type, c.tmdb) : c.itemId; return !seen.has(k) && seen.add(k); });
+                    grid.append(...fresh.map(c => cardEl(c, GRID)));
+                    done = r.end || n >= 500;   // TMDB stops at page 500
+                    note.textContent = done && !seen.size ? t('empty') : '';
+                } catch (e) {
+                    console.warn('[Home Rows] page failed', e);
+                    note.textContent = t(e.outdated ? 'needUpdate' : 'error');
+                    break;   // scrolling tries again
+                }
+            }
+            busy = false;
+        };
+        page.onscroll = () => { if (near()) more(); };
+        more();
+    }
+
+    // Jellyfin Enhanced's own page for a genre or a list; the same titles on a page here if it is off.
+    async function openCategory(key, title, path) {
+        const je = window.JellyfinEnhanced, from = window.location.href;
+        const pages = () => je.internals && je.internals.recommendationsPage;
+        if (je && je.pluginConfig && je.pluginConfig.RecommendationsPageEnabled) {
+            try {
+                if (!(pages() && pages().showCategoryPage) && je.loader && je.loader.ensure) await je.loader.ensure(['recommendations']);
+                if (window.location.href !== from) return;
+                if (pages() && pages().showCategoryPage) {
+                    await pages().showCategoryPage(key);
+                    // Shown, or the user has moved on meanwhile.
+                    if (window.location.href !== from || document.querySelector('#je-recommendations-category-page:not(.hide)')) return;
+                }
+            } catch (e) { console.warn('[Home Rows] Jellyfin Enhanced page', e); }
+            if (window.location.href !== from) return;
+        }
+        openFeed(title, n => feedPage(path, n));
     }
 
     function openPage(list) {
@@ -439,14 +637,13 @@
             c.onclick = () => openPage(l);
             chips.append(c);
         }
-        const grid = el('div', 'hr-grid');
-        const note = el('p', 'hr-note', t('loading'));
-        note.setAttribute('aria-live', 'polite');
+        if (list.feed) return openFeed(t(list.key), list.feed, chips);
+        const grid = gridEl(), note = noteEl();
         showPage(t(list.key), [chips, note, grid]);
         loadList(list).then(r => {
             if (!grid.isConnected) return;
             note.textContent = r.outdated ? t('needUpdate') : r.cards.length ? '' : t('empty');
-            grid.append(...r.cards.map((c, i) => cardEl(c, list.ranked ? i + 1 : 0)));
+            grid.append(...r.cards.map((c, i) => cardEl(c, GRID, list.ranked ? i + 1 : 0)));
         }).catch(e => {
             console.warn('[Home Rows] list failed', e);
             note.textContent = t('error');
@@ -455,7 +652,7 @@
 
     document.addEventListener('keydown', e => {
         // Leave Escape to a details popup if one is open on top.
-        if (e.key === 'Escape' && page && page.contains(document.activeElement) && !(e.target.type === 'search' && e.target.value)) { e.stopPropagation(); closePage(); }
+        if (e.key === 'Escape' && page && !document.querySelector('.dialog.opened') && page.contains(document.activeElement) && !(e.target.type === 'search' && e.target.value)) { e.stopPropagation(); closePage(); }
     }, true);
     document.addEventListener('click', e => {
         // A navbar link leads to another page, so make way for it (also when it is the current one).
@@ -463,7 +660,8 @@
         if (bar && bar.contains(link)) closePage();
     }, true);
     window.addEventListener('hashchange', closePage);
-    window.addEventListener('popstate', closePage);
+    // Jellyfin's own menus add a history entry with the same address; those do not count.
+    window.addEventListener('popstate', () => { if (window.location.href !== pageHash) closePage(); });
 
     // ---------- Keeping Media Bar's banner visible ----------
     // Media Bar moves the home rows by the height it measures above the first ".page" it finds. On Jellyfin 12 that
@@ -507,29 +705,31 @@
         box.append(rowEl(t('trending'), async () => {
             const [lib, one, two] = await Promise.all([library(), seerr('/discover/trending?page=1'), seerr('/discover/trending?page=2').catch(() => [])]);
             return clean(one.concat(two)).slice(0, CONFIG.cardsPerRow).map(r => fromSeerr(r, lib));
-        }, true));
+        }, () => openCategory('trending', t('trending'), '/discover/trending'), true));
 
-        const lists = el('section', 'hr-row');
-        const tiles = el('div', 'hr-tiles');
-        LISTS.forEach((l, i) => {
-            const b = button('hr-tile hr-c' + (i % 5), t(l.key));
-            b.onclick = () => openPage(l);
-            tiles.append(b);
-        });
-        lists.append(el('h2', 'hr-title', t('lists')), tiles);
-        box.append(lists);
+        const lists = rowShell(t('lists'));
+        fillRow(lists, LISTS.map((l, i) => tileEl(t(l.key), i, () => openPage(l))));
+        box.append(lists, rowEl(t('romanian'), async () => {
+            const { cards } = await romanianPage(1);
+            return mix(shuffle(cards.filter(c => c.owned)), cards.filter(c => !c.owned && c.poster));
+        }, () => openPage(LISTS.find(l => l.key === 'romanian'))));
 
         const lib = await library();
         const watched = await seeds().catch(e => { console.warn('[Home Rows] recommendations', e); return []; });
         const because = watched.slice(0, CONFIG.becauseRows).map(s => rowEl(t('because', s.item.Name), async () =>
-            s.recs.slice(0, CONFIG.cardsPerRow).map(r => fromSeerr(r, lib))));
+            s.recs.slice(0, CONFIG.cardsPerRow).map(r => fromSeerr(r, lib)),
+            () => openFeed(t('because', s.item.Name), n => feedPage('/' + (s.item.Type === 'Series' ? 'tv' : 'movie') + '/' + s.item.ProviderIds.Tmdb + '/recommendations', n))));
 
         const count = new Map();
         for (const i of lib.items) if (i.Type === 'Movie') for (const g of i.Genres || []) count.set(g, (count.get(g) || 0) + 1);
         const hidden = CONFIG.hideGenres.map(g => g.toLowerCase());
         const genres = [...count].filter(([g]) => genreId(g) && !hidden.includes(g.toLowerCase()))
             .sort((a, b) => b[1] - a[1]).slice(0, CONFIG.genreRows)
-            .map(([g]) => rowEl(g, () => genreCards(g, genreId(g))));
+            .map(([g]) => {
+                const id = genreId(g);
+                genreNames.set(id, g);
+                return rowEl(g, () => genreCards(g, id), () => openCategory('genre-movie-' + id, g, '/discover/movies/genre/' + id));
+            });
 
         // One personal row up front, the rest spread between the genres.
         genres.forEach((g, i) => { if (i % 3 === 0 && because.length) box.append(because.shift()); box.append(g); });
@@ -539,12 +739,18 @@
 
     async function attach() {
         const host = document.querySelector('#homeTab .homeSectionsContainer');
-        if (!host || !host.querySelector('.verticalSection') || building || !api() || !userId()) return;
+        if (!host || !host.querySelector('.verticalSection:not(.hr-row)') || building || !api() || !userId()) return;
         if (document.documentElement.classList.contains('layout-tv')) return;
         if (root && rootUser !== userId()) {   // another user signed in: drop everything personal
             root.remove(); root = null; libraryPromise = seedsPromise = links = null; cache.clear(); requested.clear();
         }
-        if (root) { if (root.parentNode !== host) host.append(root); return; }
+        if (root) {
+            if (root.parentNode !== host) {
+                root.querySelectorAll('.emby-scrollbuttons').forEach(b => b.remove());   // Jellyfin adds them again
+                host.append(root);
+            }
+            return;
+        }
         building = true;
         const forUser = userId();
         try {
@@ -561,7 +767,7 @@
     function schedule() {
         if (queued) return;
         queued = true;
-        setTimeout(() => { queued = false; keepBanner(); if (Date.now() >= retryAt) attach(); }, 150);
+        setTimeout(() => { queued = false; keepBanner(); tagWanted(); if (Date.now() >= retryAt) attach(); }, 150);
     }
 
     window.HomeRows = { el, button, t, api, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase };
