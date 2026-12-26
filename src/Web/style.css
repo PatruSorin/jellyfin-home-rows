@@ -34,11 +34,19 @@
 .hr-want .cardOverlayContainer:focus-within { opacity: 1; }
 .hr-toggle:disabled { cursor: default; }
 .hr-open-app { text-decoration: none !important; }
-/* Top right corner: green = on the server, orange = requested. */
-.cardIndicators .hr-state { color: #000; font-size: 80%; }
-.cardIndicators .hr-state .indicatorIcon { font-size: 1.3em; }
-.cardIndicators .hr-state-onServer { background: var(--hr-green); }
-.cardIndicators .hr-state-requested { background: var(--hr-orange); }
+/* Corner marks, with the look of Jellyfin Enhanced's Seerr cards: Movie or Series on the left; on the right
+   the purple clock = requested, green = on the server. Sizes follow the width of the card. */
+.hr-items .cardScalable { container-type: inline-size; }
+.hr-type { position: absolute; top: clamp(5px, 4cqw, 10px); left: clamp(5px, 4cqw, 10px); z-index: 1; border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; padding: .26em .7em; color: #fff; font-size: clamp(.55rem, 6.4cqw, 1rem); font-weight: 700; line-height: 1.2; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
+.hr-type-movie { background: #3b6fe0; }
+.hr-type-tv { background: #d92cb8; }
+.hr-items .cardIndicators { top: clamp(5px, 4cqw, 10px); right: clamp(5px, 4cqw, 10px); }
+.hr-items .cardIndicators ~ .je-tag-host > [data-je-slot="tr"] { translate: 0 6px; }
+.cardIndicators .hr-state { box-sizing: border-box; flex: none; width: clamp(1.2rem, 13.2cqw, 1.8rem); height: clamp(1.2rem, 13.2cqw, 1.8rem); border: 1px solid; border-radius: 50%; color: #fff; box-shadow: 0 0 1px rgba(255, 255, 255, .4) inset, 0 4px 12px rgba(0, 0, 0, .6); }
+.hr-state svg { width: 100%; height: 100%; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .5)); }
+.cardIndicators .hr-state .indicatorIcon { font-size: clamp(.8rem, 8.5cqw, 1.1rem); }
+.cardIndicators .hr-state-requested { color: rgba(255, 255, 255, .7); background: rgba(136, 61, 206, .7); border-color: rgba(147, 51, 234, .3); }
+.cardIndicators .hr-state-onServer { background: rgba(34, 197, 94, .85); border-color: rgba(34, 197, 94, .3); }
 .hr-items .hr-more { width: 100%; border: 0; border-radius: .2em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5em; background: var(--hr-fill); color: inherit; font: inherit; font-weight: 600; cursor: pointer; transition: background .2s; }
 .hr-items .hr-more:hover { background: rgba(120, 120, 128, .5); }
 .hr-more .material-icons { font-size: 2.4em; }
@@ -47,8 +55,11 @@
 .hr-applink { flex: none; display: inline-flex; align-items: center; min-height: 32px; border-radius: 16px; padding: 0 12px; background: var(--hr-fill); color: var(--hr-text) !important; font: 600 13px var(--hr-font); text-decoration: none !important; white-space: nowrap; transition: background .2s; }
 .hr-applink:hover { background: rgba(120, 120, 128, .5); }
 .hr-applink:focus-visible, .hr-search:focus-visible, .hr-sidetitle:focus-visible { outline: 3px solid var(--hr-blue); outline-offset: 2px; }
-.hr-row .hr-tile { width: 100%; border: 0; border-radius: .2em; padding: .8em 1em !important; display: flex; align-items: flex-end; text-align: left; white-space: normal; color: #fff; font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer; transition: filter .3s; }
+.hr-row .hr-tile { overflow: hidden; isolation: isolate; width: 100%; border: 0; border-radius: .2em; padding: .8em 1em !important; display: flex; align-items: flex-end; text-align: left; white-space: normal; color: #fff; font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer; transition: filter .3s; }
 .hr-tile:hover { filter: brightness(1.15); }
+/* The picture takes on the colour of its tile. */
+.hr-tileimage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; mix-blend-mode: luminosity; animation: hr-fade .4s; }
+.hr-tile .hr-tilename { position: relative; text-shadow: 0 1px 4px rgba(0, 0, 0, .7); }
 .hr-c0 { background: linear-gradient(160deg, #c2304a, #7c1430); }
 .hr-c1 { background: linear-gradient(160deg, #2a6fd0, #143c86); }
 .hr-c2 { background: linear-gradient(160deg, #6b52c8, #392482); }

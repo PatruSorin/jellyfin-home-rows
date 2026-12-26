@@ -10,13 +10,13 @@
         minVotes: 100,           // skip obscure suggestions with fewer TMDB votes
         topMovieVotes: 3000,     // minimum votes to enter the Top 100 movies
         topShowVotes: 1000,      // minimum votes to enter the Top 100 shows
-        imageBase: 'https://image.tmdb.org/t/p/w342'
+        imageBase: 'https://image.tmdb.org/t/p/w342', backdropBase: 'https://image.tmdb.org/t/p/w780'
     };
 
     const TEXT = {
         en: {
             trending: 'Trending now', because: 'Because you watched {0}', lists: 'Top lists', request: 'Request',
-            requested: 'Requested', onServer: 'On the server', cancel: 'Remove request', failed: 'That did not work. Try again in a moment.',
+            movie: 'Movie', tv: 'Series', requested: 'Requested', onServer: 'On the server', cancel: 'Remove request', failed: 'That did not work. Try again in a moment.',
             cancelTitle: 'Remove this request?', cancelYes: 'Remove request', cancelNo: 'Keep it',
             cancelAsk: '\u201c{0}\u201d will no longer be downloaded.', adminOnly: 'This request is already approved, or was made by someone else. An administrator can cancel it.',
             close: 'Close', loading: 'Loading\u2026', empty: 'Nothing to show here.',
@@ -27,7 +27,7 @@
         },
         ro: {
             trending: '\u00cen tendin\u021be acum', because: 'Pentru c\u0103 ai v\u0103zut {0}', lists: 'Topuri', request: 'Solicit\u0103',
-            requested: 'Solicitat', onServer: 'Pe server', cancel: 'Renun\u021b\u0103 la solicitare', failed: 'Nu a func\u021bionat. \u00cencearc\u0103 din nou peste c\u00e2teva momente.',
+            movie: 'Film', tv: 'Serial', requested: 'Solicitat', onServer: 'Pe server', cancel: 'Renun\u021b\u0103 la solicitare', failed: 'Nu a func\u021bionat. \u00cencearc\u0103 din nou peste c\u00e2teva momente.',
             cancelTitle: 'Renun\u021bi la solicitare?', cancelYes: 'Renun\u021b\u0103', cancelNo: 'P\u0103streaz\u0103',
             cancelAsk: '\u201e{0}\u201d nu va mai fi desc\u0103rcat.', adminOnly: 'Solicitarea este deja aprobat\u0103 sau a fost f\u0103cut\u0103 de altcineva. O poate anula un administrator.',
             close: '\u00cenchide', loading: 'Se \u00eencarc\u0103\u2026', empty: 'Nimic de afi\u0219at aici.',
@@ -204,10 +204,12 @@
     // Jellyfin knows the original language only of titles refreshed recently, so the first country is the fallback.
     const isRomanian = i => i.Type === 'Movie' && (i.OriginalLanguage ? /^(ro|ron|rum)\b/i.test(i.OriginalLanguage) : /^rom[a\u00e2]nia$/i.test((i.ProductionLocations || [])[0] || ''));
 
+    const ROMANIAN = '/discover/movies?language=ro&page=';
+
     // One page of Romanian films; the first starts with the ones in the library.
     async function romanianPage(n) {
         const lib = await library();
-        const all = await seerr('/discover/movies?page=' + n + '&language=ro');
+        const all = await seerr(ROMANIAN + n);
         const films = clean(all).filter(r => r.originalLanguage === 'ro');
         // Older Jellyfin Enhanced versions silently ignore the language, so check the answer.
         if (n === 1 && all.length && !films.length) throw Object.assign(new Error('language ignored'), { outdated: true });
@@ -362,7 +364,16 @@
     }
 
     // The coloured mark in the top right corner, next to Jellyfin's own.
-    const stateMark = state => '<div class="indicator hr-state hr-state-' + state + '" role="img" title="' + esc(t(state)) + '" aria-label="' + esc(t(state)) + '"><span class="material-icons indicatorIcon ' + (state === 'onServer' ? 'dns' : 'schedule') + '" aria-hidden="true"></span></div>';
+    // Requested is the clock of Jellyfin Enhanced's Seerr cards (its ui-icons.js).
+    const CLOCK = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z"></path></svg>';
+    const stateMark = state => '<div class="indicator hr-state hr-state-' + state + '" role="img" title="' + esc(t(state)) + '" aria-label="' + esc(t(state)) + '">' + (state === 'onServer' ? '<span class="material-icons indicatorIcon dns" aria-hidden="true"></span>' : CLOCK) + '</div>';
+
+    // The Movie or Series tag of the same Seerr cards, with their wording once Jellyfin Enhanced has loaded it.
+    function typeTag(type) {
+        const je = window.JellyfinEnhanced, key = 'jellyseerr_card_badge_' + (type === 'tv' ? 'series' : 'movie');
+        const text = je && typeof je.t === 'function' ? je.t(key) : '';
+        return '<div class="hr-type hr-type-' + type + '">' + esc(text && text !== key ? text : t(type)) + '</div>';
+    }
 
     // Jellyfin Enhanced moves its corner tags below an indicator box that stands beside them.
     const TAG_SPACE = '<div class="cardIndicators"></div>';
@@ -384,7 +395,7 @@
             + (i.MediaType ? ' data-mediatype="' + esc(i.MediaType) + '"' : '') + (u.PlaybackPositionTicks ? ' data-positionticks="' + Number(u.PlaybackPositionTicks) + '"' : '') + '>'
             + '<div class="cardBox cardBox-bottompadded"><div class="cardScalable"><div class="cardPadder cardPadder-' + shape + '"></div>'
             + '<a href="' + url + '" data-action="link" class="cardImageContainer coveredImage cardContent itemAction" role="img" aria-label="' + esc(i.Name) + '">'
-            + '<div class="cardIndicators">' + stateMark('onServer') + mark + '</div>'
+            + typeTag(card.type) + '<div class="cardIndicators">' + stateMark('onServer') + mark + '</div>'
             + (card.poster ? '' : '<div class="cardText cardDefaultText">' + esc(i.Name) + '</div>')
             + (progress ? '<div class="innerCardFooter fullInnerCardFooter innerCardFooterClear"><div class="itemProgressBar"><div class="itemProgressBarForeground" style="width:' + Number(u.PlayedPercentage) + '%"></div></div></div>' : '')
             + '</a>' + TAG_SPACE
@@ -424,7 +435,7 @@
         const box = el('div'), over = 'cardOverlayButton paper-icon-button-light hr-toggle ';
         box.innerHTML = '<div class="card ' + shape + 'Card hr-want' + (layout('desktop') ? ' card-hoverable' : '') + '"><div class="cardBox cardBox-bottompadded"><div class="cardScalable">'
             + '<div class="cardPadder cardPadder-' + shape + '"></div>'
-            + '<div class="cardImageContainer coveredImage cardContent" role="button" tabindex="0" aria-label="' + esc(card.title) + '">' + (card.poster ? '' : '<div class="cardText cardDefaultText">' + esc(card.title) + '</div>') + '</div>'
+            + '<div class="cardImageContainer coveredImage cardContent" role="button" tabindex="0" aria-label="' + esc(card.title) + '">' + typeTag(card.type) + (card.poster ? '' : '<div class="cardText cardDefaultText">' + esc(card.title) + '</div>') + '</div>'
             + (layout('desktop')
                 ? '<div class="cardOverlayContainer"><button type="button" class="' + over + 'cardOverlayButton-hover cardOverlayFab-primary"><span aria-hidden="true"></span></button><div class="cardOverlayButton-br flex"></div></div>'
                 : '<button type="button" class="' + over + 'cardOverlayButton-br"><span aria-hidden="true"></span></button>')
@@ -498,10 +509,32 @@
         box.innerHTML = '<div class="card overflowSmallBackdropCard"><div class="cardBox"><div class="cardScalable"><div class="cardPadder cardPadder-overflowSmallBackdrop"></div>'
             + '<button type="button" class="cardContent hr-tile hr-c' + (i % 5) + '"></button></div></div></div>';
         const b = box.querySelector('button');
-        b.textContent = title;
+        b.append(el('span', 'hr-tilename', title));
         b.onclick = open;
         return box.firstChild;
     }
+
+    // Puts a picture from each list behind the colour of its tile, a different one for every tile.
+    async function tileImages(tiles) {
+        const pages = await Promise.all(LISTS.map(l => seerr(l.feed ? ROMANIAN + 1 : '/discover/' + l.kind + '?page=1' + l.query).catch(() => [])));
+        const used = new Set();
+        pages.forEach((all, i) => {
+            const r = clean(all).find(x => x.backdropPath && !used.has(x.backdropPath));
+            if (!r) return;   // the plain colour stays
+            used.add(r.backdropPath);
+            const img = el('img', 'hr-tileimage');
+            img.alt = '';
+            img.onload = () => tiles[i].querySelector('.hr-tile').prepend(img);
+            img.src = CONFIG.backdropBase + r.backdropPath;
+        });
+    }
+
+    const whenNear = (e, run) => {
+        const io = new IntersectionObserver(entries => {
+            if (entries.some(x => x.isIntersecting)) { io.disconnect(); run(); }
+        }, { rootMargin: '500px' });
+        io.observe(e);
+    };
 
     // A section like Jellyfin's own; with a page to open, its title is a link to it.
     function rowShell(title, open) {
@@ -544,12 +577,7 @@
             fillRow(row, cards.map(c => cardEl(c, ROW)).concat(moreCard(title, open)), true);
         }).catch(e => { console.warn('[Home Rows] ' + title, e); row.remove(); });
         if (eager) run();
-        else {
-            const io = new IntersectionObserver(entries => {
-                if (entries.some(e => e.isIntersecting)) { io.disconnect(); run(); }
-            }, { rootMargin: '500px' });
-            io.observe(row);
-        }
+        else whenNear(row, run);
         return row;
     }
 
@@ -775,7 +803,9 @@
         }, () => openCategory('trending', t('trending'), '/discover/trending'), true));
 
         const lists = rowShell(t('lists'));
-        fillRow(lists, LISTS.map((l, i) => tileEl(t(l.key), i, () => openPage(l))));
+        const tiles = LISTS.map((l, i) => tileEl(t(l.key), i, () => openPage(l)));
+        fillRow(lists, tiles);
+        whenNear(lists, () => tileImages(tiles));
         box.append(lists, rowEl(t('romanian'), async () => {
             const { cards } = await romanianPage(1);
             return mix(shuffle(cards.filter(c => c.owned)), cards.filter(c => !c.owned && c.poster));
