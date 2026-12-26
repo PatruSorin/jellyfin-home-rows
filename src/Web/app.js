@@ -62,12 +62,70 @@
     const seerrUrl = path => api().getUrl('/JellyfinEnhanced/jellyseerr' + path);
     const cache = new Map();
 
-    function seerr(path) {
+    // What the home page showed last time is kept in this browser, for the signed-in user only, so the rows
+    // are there at once on the next visit. Everything is asked for again in the background.
+    const KEEP = 7 * 86400000;
+    const who = () => api().serverId() + ':' + userId();
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+    let dbPromise = null;
+    function kept(mode, run) {
+        dbPromise = dbPromise || new Promise(done => {
+            try {
+                const r = indexedDB.open('home-rows', 1);
+                r.onupgradeneeded = () => r.result.createObjectStore('kept');
+                r.onsuccess = () => done(r.result);
+                r.onerror = r.onblocked = () => done(null);
+            } catch (e) { done(null); }   // private windows can refuse; everything still works, only slower
+        });
+        return dbPromise.then(db => db && new Promise(done => {
+            try {
+                const q = run(db.transaction('kept', mode).objectStore('kept'));
+                q.onsuccess = () => done(q.result);
+                q.onerror = () => done(null);
+            } catch (e) { done(null); }
+        }));
+    }
+    async function recall(name) {
+        const me = who(), r = await kept('readonly', s => s.get(name));
+        return r && r.who === me && Date.now() - r.at < KEEP ? r : null;
+    }
+    const keep = (name, value, me) => kept('readwrite', s => s.put({ who: me, at: Date.now(), value }, name));
+    // Removes what belongs to another user or has not been used for a week.
+    async function tidy() {
+        const me = who(), names = await kept('readonly', s => s.getAllKeys()) || [];
+        for (const name of names) {
+            const r = await kept('readonly', s => s.get(name));
+            if (r && (r.who !== me || Date.now() - r.at > KEEP)) await kept('readwrite', s => s.delete(name));
+        }
+    }
+
+    // Background work waits for the page to settle, then runs one at a time.
+    let line = null;
+    const later = run => { line = (line || wait(3000)).then(run).catch(e => console.warn('[Home Rows] refresh', e)); };
+
+    // Last visit's answer if there is one, with a fresh one following; otherwise the fresh one.
+    async function remembered(name, load, changed, now) {
+        const me = who(), fresh = async () => {
+            const value = await load();
+            if (who() === me && (!Array.isArray(value) || value.length)) keep(name, value, me);
+            return value;
+        };
+        const old = await recall(name);
+        if (!old) return fresh();
+        const update = async () => { if (who() === me) { const value = await fresh(); if (who() === me) changed(value); } };
+        if (now) update().catch(e => console.warn('[Home Rows] refresh', e)); else later(update);
+        return old.value;
+    }
+
+    const askList = path => Promise.resolve(api().ajax({
+        type: 'GET', url: seerrUrl(path), dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() }
+    })).then(r => (r && r.results) || []);
+
+    // home: a list for the home page, which is remembered between visits.
+    function seerr(path, home) {
         if (!cache.has(path)) {
-            const p = Promise.resolve(api().ajax({
-                type: 'GET', url: seerrUrl(path), dataType: 'json', headers: { 'X-Jellyfin-User-Id': userId() }
-            })).then(r => (r && r.results) || []);
-            p.catch(() => cache.delete(path));
+            const p = home ? remembered('seerr:' + path, () => askList(path), list => { cache.set(path, Promise.resolve(list)); statesChanged(list); }) : askList(path);
+            p.catch(() => { if (cache.get(path) === p) cache.delete(path); });
             cache.set(path, p);
         }
         return cache.get(path);
@@ -89,26 +147,35 @@
         const r = recent[keyOf(card.type, card.tmdb)];
         return r && (r.at > loadedAt || Date.now() - r.at < 900000) ? r.on : card.requested;
     }
-    let libraryPromise = null;
+    let libraryPromise = null, freshLibrary = null;
+
+    function indexed(items) {
+        const byTmdb = new Map();
+        for (const i of items) {
+            const id = i.ProviderIds && i.ProviderIds.Tmdb;
+            if (id) byTmdb.set(keyOf(i.Type === 'Series' ? 'tv' : 'movie', id), i);
+        }
+        return { items, byTmdb };
+    }
 
     // Everything owned, indexed by TMDB id, so ownership is right even if Seerr's scan is behind.
     function library() {
         if (!libraryPromise) {
-            libraryPromise = Promise.resolve(api().getItems(userId(), {
-                IncludeItemTypes: 'Movie,Series', Recursive: true, Fields: 'ProviderIds,Genres,ProductionLocations',
-                EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableTotalRecordCount: false
-            })).then(r => {
-                const items = r.Items || [], byTmdb = new Map();
-                for (const i of items) {
-                    const id = i.ProviderIds && i.ProviderIds.Tmdb;
-                    if (id) byTmdb.set(keyOf(i.Type === 'Series' ? 'tv' : 'movie', id), i);
-                }
-                return { items, byTmdb };
-            });
-            libraryPromise.catch(() => { libraryPromise = null; });
+            const load = () => {
+                const p = freshLibrary = Promise.resolve(api().getItems(userId(), {
+                    IncludeItemTypes: 'Movie,Series', Recursive: true, Fields: 'ProviderIds,Genres,ProductionLocations',
+                    EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableTotalRecordCount: false
+                })).then(r => indexed(r.Items || []));
+                p.catch(() => { if (freshLibrary === p) freshLibrary = null; });
+                return p.then(l => l.items);
+            };
+            const p = libraryPromise = remembered('library', load, items => { const lib = indexed(items); libraryPromise = Promise.resolve(lib); libraryChanged(lib); }, true).then(indexed);
+            p.catch(() => { if (libraryPromise === p) libraryPromise = null; });
         }
         return libraryPromise;
     }
+    // Never last visit's copy.
+    const currentLibrary = () => library().then(l => freshLibrary || l);
 
     const fromLibrary = i => ({
         owned: true, item: i, itemId: i.Id, title: i.Name, year: i.ProductionYear || '',
@@ -160,32 +227,31 @@
         return out.slice(0, CONFIG.cardsPerRow);
     }
 
-    let seedsPromise = null;
     // Titles watched recently; their recommendations drive the personal rows.
-    function seeds() {
-        if (!seedsPromise) {
-            seedsPromise = (async () => {
-                const lib = await library();
-                const played = await api().getItems(userId(), {
-                    IncludeItemTypes: 'Movie,Episode', Recursive: true, Filters: 'IsPlayed',
-                    SortBy: 'DatePlayed', SortOrder: 'Descending', Limit: 60, EnableTotalRecordCount: false
-                });
-                const byId = new Map(lib.items.map(i => [i.Id, i]));
-                const found = new Map();
-                for (const p of played.Items || []) {
-                    const item = byId.get(p.SeriesId || p.Id);
-                    if (item && item.ProviderIds && item.ProviderIds.Tmdb) found.set(item.Id, item);
-                }
-                const picked = [...found.values()].slice(0, 8);
-                const settled = await Promise.allSettled(picked.map(i =>
-                    seerr('/' + (i.Type === 'Series' ? 'tv' : 'movie') + '/' + i.ProviderIds.Tmdb + '/recommendations?page=1')));
-                return picked.map((item, n) => ({
-                    item, recs: settled[n].status === 'fulfilled' ? clean(settled[n].value) : []
-                })).filter(s => s.recs.length);
-            })();
-            seedsPromise.catch(() => { seedsPromise = null; });
+    let playedPromise = null;
+    function played() {
+        if (!playedPromise) {
+            const p = playedPromise = remembered('played', () => api().getItems(userId(), {
+                IncludeItemTypes: 'Movie,Episode', Recursive: true, Filters: 'IsPlayed',
+                SortBy: 'DatePlayed', SortOrder: 'Descending', Limit: 60, EnableTotalRecordCount: false
+            }).then(r => (r.Items || []).map(i => i.SeriesId || i.Id)), () => { /* used on the next visit */ });
+            p.catch(() => { if (playedPromise === p) playedPromise = null; });
         }
-        return seedsPromise;
+        return playedPromise;
+    }
+    async function seeds() {
+        const [lib, ids] = await Promise.all([library(), played()]);
+        const byId = new Map(lib.items.map(i => [i.Id, i]));
+        return [...new Set(ids)].map(id => byId.get(id)).filter(i => i && i.ProviderIds && i.ProviderIds.Tmdb).slice(0, 8);
+    }
+    const recsPath = i => '/' + (i.Type === 'Series' ? 'tv' : 'movie') + '/' + i.ProviderIds.Tmdb + '/recommendations';
+    const recsOf = item => seerr(recsPath(item) + '?page=1', true).then(clean);
+
+    let personalPromise = null;
+    function personal() {
+        if (!personalPromise) personalPromise = seeds().then(list => Promise.all(list.map(i => recsOf(i).catch(() => [])))).then(all => all.flat())
+            .catch(() => { personalPromise = null; return []; });
+        return personalPromise;
     }
 
     async function genreCards(name, id) {
@@ -193,11 +259,11 @@
         const inGenre = lib.items.filter(i => i.Type === 'Movie' && (i.Genres || []).includes(name));
         const unseen = i => !(i.UserData && i.UserData.Played);
         const owned = shuffle(inGenre.filter(unseen)).concat(shuffle(inGenre.filter(i => !unseen(i)))).map(fromLibrary);
-        const [personal, popular] = await Promise.all([
-            seeds().catch(() => []),
-            seerr('/discover/movies/genre/' + id + '?page=1').catch(() => [])
+        const [mine, popular] = await Promise.all([
+            Promise.race([personal(), wait(1200).then(() => [])]),   // a nice extra, not worth a long wait
+            seerr('/discover/movies/genre/' + id + '?page=1', true).catch(() => [])
         ]);
-        const recs = personal.flatMap(s => s.recs)
+        const recs = mine
             .filter(r => r.mediaType !== 'tv' && (r.genreIds || []).includes(id));
         const wanted = clean(recs.concat(popular))
             .filter(r => (r.voteCount || 0) >= CONFIG.minVotes)
@@ -213,7 +279,7 @@
     // One page of Romanian films; the first starts with the ones in the library.
     async function romanianPage(n) {
         const lib = await library();
-        const all = await seerr(ROMANIAN + n);
+        const all = await seerr(ROMANIAN + n, n === 1);
         const films = clean(all).filter(r => r.originalLanguage === 'ro');
         // Older Jellyfin Enhanced versions silently ignore the language, so check the answer.
         if (n === 1 && all.length && !films.length) throw Object.assign(new Error('language ignored'), { outdated: true });
@@ -414,6 +480,15 @@
         if (text != null) e.textContent = text;
         return e;
     };
+    // Posters are fetched when they are about to be seen, also sideways.
+    const posters = new IntersectionObserver(entries => {
+        for (const x of entries) if (x.isIntersecting) {
+            posters.unobserve(x.target);
+            x.target.style.backgroundImage = 'url("' + encodeURI(x.target.hrPoster) + '")';
+        }
+    }, { rootMargin: '400px 0px', scrollMargin: '400px 500px' });
+    const setPoster = (e, url) => { e.hrPoster = url; posters.observe(e); };
+
     const button = (cls, text) => { const b = el('button', cls, text); b.type = 'button'; return b; };
 
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -474,7 +549,8 @@
                 : '<button is="paper-icon-button-light" class="cardOverlayButton cardOverlayButton-br itemAction" data-action="play">' + icon('play_arrow') + '</button>')
             + '</div><div class="cardText cardTextCentered cardText-first"><bdi><a href="' + url + '" ' + ref + ' data-type="' + type + '" data-isfolder="' + !!i.IsFolder + '" data-action="link" class="itemAction textActionButton" title="' + esc(i.Name) + '">' + esc(title) + '</a></bdi></div>'
             + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc(card.year) || '&nbsp;') + '</bdi></div></div></div>';
-        if (card.poster) box.querySelector('.cardImageContainer').style.backgroundImage = 'url("' + encodeURI(card.poster) + '")';
+        if (card.poster) setPoster(box.querySelector('.cardImageContainer'), card.poster);
+        box.firstChild.hrCard = card;
         return box.firstChild;
     }
 
@@ -506,7 +582,7 @@
             + '</div><div class="cardText cardTextCentered cardText-first" title="' + esc(card.title) + '"><bdi>' + esc(title) + '</bdi></div>'
             + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc([card.year, card.rating ? '\u2605 ' + Number(card.rating).toFixed(1) : ''].filter(Boolean).join(' \u00b7 ')) || '&nbsp;') + '</bdi></div></div></div>';
         const e = box.firstChild, poster = e.querySelector('.cardImageContainer');
-        if (card.poster) poster.style.backgroundImage = 'url("' + encodeURI(card.poster) + '")';
+        if (card.poster) setPoster(poster, card.poster);
         e.hrCard = card;
         e.dataset.hrKey = keyOf(card.type, card.tmdb);
         e.querySelector('.cardScalable').onclick = () => openCard(card);
@@ -530,6 +606,28 @@
     }
 
     const cardEl = (card, shape, rank) => (card.owned ? ownedCard : wantedCard)(card, shape, (rank ? rank + '. ' : '') + card.title);
+
+    // The home cards come from the last visit at first; these bring them up to date without moving anything.
+    const homeCards = () => root ? [...root.querySelectorAll('.hr-items > .card')].filter(e => e.hrCard) : [];
+    function libraryChanged(lib) {
+        const byId = new Map(lib.items.map(i => [i.Id, i]));
+        const looks = i => JSON.stringify([i.Name, i.ProductionYear, i.ImageTags, i.UserData]);
+        for (const e of homeCards()) {
+            const c = e.hrCard, item = c.owned ? byId.get(c.itemId) : lib.byTmdb.get(keyOf(c.type, c.tmdb));
+            if (c.owned && !item) e.remove();
+            else if (item && (!c.owned || looks(item) !== looks(c.item))) e.replaceWith(cardEl(fromLibrary(item), ROW));
+        }
+    }
+    function statesChanged(list) {
+        const now = new Map(list.map(r => [keyOf(r.mediaType === 'tv' ? 'tv' : 'movie', r.id), (r.mediaInfo && r.mediaInfo.status) || 0]));
+        for (const e of homeCards()) {
+            const c = e.hrCard, status = now.get(e.dataset.hrKey);
+            if (c.owned || status === undefined || status === c.status) continue;
+            c.status = status;
+            c.requested = [2, 3, 4, 5].includes(status);
+            paintWanted(e);
+        }
+    }
 
     // Genre tags of titles outside the library. Jellyfin Enhanced tags library items only, so this hands it the
     // genres and it draws them with its own icons, place and style, if the user has its genre tags on.
@@ -580,17 +678,29 @@
 
     // Puts a picture from each list behind the colour of its tile, a different one for every tile.
     async function tileImages(tiles) {
-        const pages = await Promise.all(LISTS.map(l => seerr(l.feed ? ROMANIAN + 1 : '/discover/' + l.kind + '?page=1' + l.query).catch(() => [])));
-        const used = new Set();
-        pages.forEach((all, i) => {
-            const r = clean(all).find(x => x.backdropPath && !used.has(x.backdropPath));
-            if (!r) return;   // the plain colour stays
-            used.add(r.backdropPath);
+        const me = who(), old = await recall('tiles'), found = {};
+        const show = (i, path) => {
             const img = el('img', 'hr-tileimage');
             img.alt = '';
-            img.onload = () => tiles[i].querySelector('.hr-tile').prepend(img);
-            img.src = CONFIG.backdropBase + r.backdropPath;
-        });
+            img.onload = () => { const tile = tiles[i].querySelector('.hr-tile'), had = tile.querySelector('img'); if (had) had.remove(); tile.prepend(img); };
+            img.src = CONFIG.backdropBase + path;
+        };
+        if (old) LISTS.forEach((l, i) => { if (old.value[l.key]) show(i, old.value[l.key]); });
+        if (old && Date.now() - old.at < 86400000) return;
+        // Two at a time, so that the rows with titles go first.
+        const used = new Set(), todo = LISTS.map((l, i) => [l, i]);
+        const work = async () => {
+            for (let next = todo.shift(); next; next = todo.shift()) {
+                const [l, i] = next, all = await seerr(l.feed ? ROMANIAN + 1 : '/discover/' + l.kind + '?page=1' + l.query).catch(() => []);
+                const r = clean(all).find(x => x.backdropPath && !used.has(x.backdropPath));
+                if (!r) continue;   // the plain colour stays
+                used.add(r.backdropPath);
+                found[l.key] = r.backdropPath;
+                if (!old || old.value[l.key] !== r.backdropPath) show(i, r.backdropPath);
+            }
+        };
+        await Promise.all([work(), work()]);
+        if (who() === me && Object.keys(found).length) keep('tiles', found, me);
     }
 
     const whenNear = (e, run) => {
@@ -852,34 +962,48 @@
     styleWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 
     // ---------- Home page ----------
-    let root = null, rootUser = null, building = false;
+    let root = null, rootUser = null;
 
-    async function build() {
-        try {
-            Object.assign(CONFIG, await api().ajax({ type: 'GET', url: api().getUrl('/HomeRows/Settings'), dataType: 'json' }));
-        } catch (e) { console.warn('[Home Rows] using default settings', e); }
+    // The rows stand on the page at once and fill on their own; none waits for another.
+    function build() {
+        const settings = Promise.resolve(api().ajax({ type: 'GET', url: api().getUrl('/HomeRows/Settings'), dataType: 'json' }))
+            .then(s => Object.assign(CONFIG, s), e => console.warn('[Home Rows] using default settings', e));
+        const old = recall('tiles');
+        library().catch(() => { /* reported below */ });   // started first, everything needs it
         const box = el('div', 'hr-root');
         box.id = 'home-rows';
 
         box.append(rowEl(t('trending'), async () => {
-            const [lib, one, two] = await Promise.all([library(), seerr('/discover/trending?page=1'), seerr('/discover/trending?page=2').catch(() => [])]);
+            const [lib, one, two] = await Promise.all([library(), seerr('/discover/trending?page=1', true), seerr('/discover/trending?page=2', true).catch(() => []), settings]);
             return clean(one.concat(two)).slice(0, CONFIG.cardsPerRow).map(r => fromSeerr(r, lib));
         }, () => openCategory('trending', t('trending'), '/discover/trending'), true));
 
         const lists = rowShell(t('lists'));
         const tiles = LISTS.map((l, i) => tileEl(t(l.key), i, () => openPage(l)));
         fillRow(lists, tiles);
-        whenNear(lists, () => tileImages(tiles));
+        whenNear(lists, () => old.then(o => o ? tileImages(tiles) : wait(1500).then(() => tileImages(tiles))).catch(e => console.warn('[Home Rows] pictures', e)));
         box.append(lists, rowEl(t('romanian'), async () => {
-            const { cards } = await romanianPage(1);
+            const [{ cards }] = await Promise.all([romanianPage(1), settings]);
             return mix(shuffle(cards.filter(c => c.owned)), cards.filter(c => !c.owned && c.poster));
         }, () => openPage(LISTS.find(l => l.key === 'romanian'))));
 
-        const lib = await library();
-        const watched = await seeds().catch(e => { console.warn('[Home Rows] recommendations', e); return []; });
-        const because = watched.slice(0, CONFIG.becauseRows).map(s => rowEl(t('because', s.item.Name), async () =>
-            s.recs.slice(0, CONFIG.cardsPerRow).map(r => fromSeerr(r, lib)),
-            () => openFeed(t('because', s.item.Name), n => feedPage('/' + (s.item.Type === 'Series' ? 'tv' : 'movie') + '/' + s.item.ProviderIds.Tmdb + '/recommendations', n))));
+        personalRows(box, settings).catch(e => {
+            console.warn('[Home Rows] could not build rows', e);
+            if (root !== box) return;
+            box.remove();
+            root = null;
+            retryAt = Date.now() + 30000;
+            setTimeout(schedule, 30500);
+        });
+        return box;
+    }
+
+    // The rows that depend on what is in the library and what was watched.
+    async function personalRows(box, settings) {
+        const [lib, watched] = await Promise.all([library(), seeds().catch(e => { console.warn('[Home Rows] recommendations', e); return []; }), settings]);
+        const because = watched.slice(0, CONFIG.becauseRows).map(item => rowEl(t('because', item.Name), async () =>
+            (await recsOf(item)).slice(0, CONFIG.cardsPerRow).map(r => fromSeerr(r, lib)),
+            () => openFeed(t('because', item.Name), n => feedPage(recsPath(item), n))));
 
         const count = new Map();
         for (const i of lib.items) if (i.Type === 'Movie') for (const g of i.Genres || []) count.set(g, (count.get(g) || 0) + 1);
@@ -895,15 +1019,15 @@
         // One personal row up front, the rest spread between the genres.
         genres.forEach((g, i) => { if (i % 3 === 0 && because.length) box.append(because.shift()); box.append(g); });
         box.append(...because);
-        return box;
+        later(tidy);
     }
 
-    async function attach() {
+    function attach() {
         const host = document.querySelector('#homeTab .homeSectionsContainer');
-        if (!host || !host.querySelector('.verticalSection:not(.hr-row)') || building || !api() || !userId()) return;
+        if (!host || !host.querySelector('.verticalSection:not(.hr-row)') || !api() || !userId()) return;
         if (document.documentElement.classList.contains('layout-tv')) return;
         if (root && rootUser !== userId()) {   // another user signed in: drop everything personal
-            root.remove(); root = null; libraryPromise = seedsPromise = links = null; cache.clear(); remember();
+            root.remove(); root = null; libraryPromise = freshLibrary = playedPromise = personalPromise = links = null; cache.clear(); remember();
         }
         if (root) {
             if (root.parentNode !== host) {
@@ -912,16 +1036,9 @@
             }
             return;
         }
-        building = true;
-        const forUser = userId();
-        try {
-            const built = await build();
-            if (forUser === userId()) { root = built; rootUser = forUser; }
-        } catch (e) {
-            console.warn('[Home Rows] could not build rows', e);
-            retryAt = Date.now() + 30000;
-        } finally { building = false; }
-        if (root) schedule();
+        root = build();
+        rootUser = userId();
+        host.append(root);
     }
 
     let queued = false, retryAt = 0;
@@ -931,7 +1048,7 @@
         setTimeout(() => { queued = false; keepBanner(); tagWanted(); if (Date.now() >= retryAt) attach(); }, 150);
     }
 
-    window.HomeRows = { el, button, t, api, library, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase };
+    window.HomeRows = { el, button, t, api, library: currentLibrary, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase };
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     schedule();

@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.6.0.0",
+        "changelog": "Much faster home page: rows appear at once and fill on their own, the content of your last visit is shown immediately and updated in the background, and posters load only when they are about to be seen.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.6.0.0.zip",
+        "checksum": "6351e9ebe9c48e38dca4b017748046db",
+        "timestamp": "2026-12-26T22:48:50Z"
+      },
+      {
         "version": "1.5.0.0",
         "changelog": "Requests now check that the title really arrives in Radarr or Sonarr, and add it there directly if Seerr does not pass it on. The clock is only shown for titles that are really requested. Clear messages when Seerr refuses a request or it waits for approval. The Requests page also lists titles Seerr wrongly thinks are on the server.",
         "targetAbi": "12.0.0.0",
