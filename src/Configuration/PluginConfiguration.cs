@@ -1,0 +1,24 @@
+using MediaBrowser.Model.Plugins;
+
+namespace Jellyfin.Plugin.HomeRows.Configuration;
+
+/// <summary>Settings, edited on the plugin's page in the dashboard.</summary>
+public class PluginConfiguration : BasePluginConfiguration
+{
+    public string RadarrUrl { get; set; } = string.Empty;
+
+    public string RadarrApiKey { get; set; } = string.Empty;
+
+    public string SonarrUrl { get; set; } = string.Empty;
+
+    public string SonarrApiKey { get; set; } = string.Empty;
+
+    public int GenreRows { get; set; } = 8;
+
+    public int BecauseRows { get; set; } = 2;
+
+    public int CardsPerRow { get; set; } = 20;
+
+    /// <summary>Gets or sets a comma separated list of genres to leave out.</summary>
+    public string HideGenres { get; set; } = string.Empty;
+}

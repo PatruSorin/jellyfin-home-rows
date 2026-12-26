@@ -1,0 +1,140 @@
+/* All of the plugin's styling. Change the look here; the scripts hold none of it. */
+:root {
+    --hr-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --hr-bg: #000;
+    --hr-surface: #1c1c1e;
+    --hr-surface-2: #2c2c2e;
+    --hr-fill: rgba(120, 120, 128, .32);
+    --hr-line: rgba(84, 84, 88, .6);
+    --hr-text: #fff;
+    --hr-dim: rgba(235, 235, 245, .62);
+    --hr-blue: #409cff;
+    --hr-green: #30d158;
+    --hr-orange: #ffb340;
+    --hr-red: #ff6961;
+    --hr-side: 3.4vw;
+    --hr-ease: cubic-bezier(.25, .8, .25, 1);
+}
+
+.hr-root, .hr-page, .hr-backdrop { font-family: var(--hr-font); color: var(--hr-text); -webkit-font-smoothing: antialiased; letter-spacing: -.01em; }
+.hr-root *, .hr-page *, .hr-backdrop * { box-sizing: border-box; }
+.hr-root button, .hr-page button, .hr-backdrop button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer; }
+.hr-root button:focus-visible, .hr-page button:focus-visible, .hr-backdrop button:focus-visible, .hr-select:focus-visible { outline: 3px solid var(--hr-blue); outline-offset: 2px; }
+.hr-lock, .hr-lock body { overflow: hidden !important; }
+
+/* Rows on the home page */
+.hr-root { padding-bottom: 4em; }
+.hr-row { margin-top: 2.4em; }
+.hr-head { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--hr-side); }
+.hr-title { margin: 0 0 .5em; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; }
+.hr-row > .hr-title { padding: 0 var(--hr-side); }
+.hr-nav { display: flex; gap: 8px; opacity: 0; transition: opacity .2s; }
+.hr-row:hover .hr-nav, .hr-row:focus-within .hr-nav { opacity: 1; }
+.hr-arrow { width: 34px; height: 34px; padding: 0 0 3px; border: 0; border-radius: 50%; background: var(--hr-fill); font-size: 22px; line-height: 1; }
+.hr-strip { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; padding: 10px var(--hr-side) 14px; scroll-padding: var(--hr-side); scroll-snap-type: x proximity; }
+.hr-strip::-webkit-scrollbar { display: none; }
+.hr-strip .hr-card { flex: 0 0 auto; width: clamp(124px, 11vw, 196px); scroll-snap-align: start; }
+.hr-skeleton { aspect-ratio: 2/3; border-radius: 12px; background: var(--hr-surface); }
+.hr-page .hr-poster, .hr-root .hr-poster { position: relative; display: block; width: 100%; aspect-ratio: 2/3; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--hr-surface); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .14), 0 6px 18px rgba(0, 0, 0, .35); transition: transform .35s var(--hr-ease), box-shadow .35s var(--hr-ease); }
+.hr-page .hr-poster:hover, .hr-root .hr-poster:hover, .hr-root .hr-poster:focus-visible { transform: scale(1.045); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .3), 0 16px 34px rgba(0, 0, 0, .55); }
+.hr-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hr-noimg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 10px; text-align: center; font-weight: 600; }
+.hr-tag, .hr-rank { position: absolute; background: rgba(30, 30, 32, .78); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+.hr-tag { left: 8px; top: 8px; border-radius: 7px; padding: 3px 7px; font-size: 11px; line-height: 14px; font-weight: 600; }
+.hr-rank { right: 8px; bottom: 8px; min-width: 30px; border-radius: 15px; padding: 5px 9px; font-size: 15px; line-height: 20px; font-weight: 700; text-align: center; }
+.hr-name { margin-top: 10px; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hr-meta { margin: 1px 0 8px; font-size: 12px; line-height: 16px; color: var(--hr-dim); }
+.hr-root .hr-req, .hr-page .hr-req { min-height: 32px; border: 0; border-radius: 16px; padding: 0 16px; background: var(--hr-fill); color: var(--hr-blue); font-size: 13px; font-weight: 700; transition: background .2s, transform .2s; }
+.hr-req:hover { background: rgba(120, 120, 128, .5) !important; }
+.hr-req:active, .hr-pill:active, .hr-tile:active { transform: scale(.96); }
+.hr-page .hr-req.hr-armed, .hr-root .hr-req.hr-armed { background: #fff !important; color: #000; }
+.hr-page .hr-req.hr-done, .hr-root .hr-req.hr-done { background: none !important; color: var(--hr-green); padding: 0; cursor: default; }
+.hr-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; padding: 4px var(--hr-side); }
+.hr-root .hr-tile { min-height: 104px; border: 0; border-radius: 16px; padding: 14px 16px; display: flex; align-items: flex-end; text-align: left; font-size: 17px; line-height: 22px; font-weight: 700; transition: transform .3s var(--hr-ease), filter .3s; }
+.hr-tile:hover { filter: brightness(1.12); transform: scale(1.02); }
+.hr-c0 { background: linear-gradient(160deg, #c2304a, #7c1430); }
+.hr-c1 { background: linear-gradient(160deg, #2a6fd0, #143c86); }
+.hr-c2 { background: linear-gradient(160deg, #6b52c8, #392482); }
+.hr-c3 { background: linear-gradient(160deg, #1d8a6c, #0c4a3c); }
+.hr-c4 { background: linear-gradient(160deg, #b8622a, #6b3210); }
+
+/* Full pages. They sit under the navbar, which stays usable. */
+.hr-page { position: fixed; inset: 0; z-index: 900; overflow-y: auto; background: var(--hr-bg); padding: 0 var(--hr-side) 5em; animation: hr-fade .25s var(--hr-ease); }
+.hr-pagetop { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0 14px; }
+.hr-pagetitle { margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: -.022em; }
+.hr-close { flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--hr-fill); font-size: 14px !important; font-weight: 700 !important; }
+.hr-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.hr-page .hr-chip { min-height: 34px; border: 0; border-radius: 17px; padding: 0 15px; background: var(--hr-fill); font-size: 14px; font-weight: 600; }
+.hr-page .hr-chip[aria-pressed=true] { background: #fff; color: #000; }
+.hr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 26px 18px; }
+.hr-grid .hr-card { min-width: 0; }
+.hr-note { margin: 10px 2px; font-size: 14px; line-height: 20px; color: var(--hr-dim); }
+.hr-note:empty { display: none; }
+.hr-error { color: var(--hr-red); }
+
+/* Requests page */
+.hr-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.hr-segments { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 2px; border-radius: 11px; background: var(--hr-surface); }
+.hr-page .hr-segment { flex: none; min-height: 34px; border: 0; border-radius: 9px; padding: 0 14px; background: none; font-size: 14px; font-weight: 600; transition: background .2s; }
+.hr-page .hr-segment[aria-pressed=true] { background: #636366; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+.hr-count { margin-left: 7px; color: var(--hr-dim); font-variant-numeric: tabular-nums; }
+.hr-segment[aria-pressed=true] .hr-count { color: #fff; }
+.hr-page .hr-pill, .hr-backdrop .hr-pill { flex: none; min-height: 36px; border: 0; border-radius: 18px; padding: 0 18px; background: var(--hr-fill); color: var(--hr-blue); font-size: 15px; font-weight: 600; transition: transform .2s, background .2s; }
+.hr-backdrop .hr-primary { background: #0a6cdf; color: #fff; }
+.hr-backdrop .hr-danger { color: var(--hr-red); }
+.hr-backdrop .hr-armed { background: #fff; color: #000; }
+.hr-pill:disabled { opacity: .55; cursor: default; }
+.hr-group { margin: 0 0 22px; }
+.hr-grouptitle { margin: 0 0 7px 16px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--hr-dim); }
+.hr-list { border-radius: 14px; overflow: hidden; background: var(--hr-surface); }
+.hr-page .hr-item { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; border: 0; padding: 12px 16px; background: none; text-align: left; transition: background .15s; }
+.hr-item:hover { background: var(--hr-surface-2) !important; }
+.hr-item + .hr-item::before { content: ""; position: absolute; top: 0; left: 82px; right: 0; border-top: .5px solid var(--hr-line); }
+.hr-thumb { flex: none; width: 52px; aspect-ratio: 2/3; border-radius: 7px; overflow: hidden; background: var(--hr-surface-2); }
+.hr-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hr-itemmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hr-itemtitle { font-size: 17px; line-height: 22px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hr-itemtitle .hr-dim { font-weight: 400; white-space: pre; }
+.hr-status { display: flex; align-items: center; gap: 7px; font-size: 14px; line-height: 19px; font-weight: 500; }
+.hr-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.hr-red { color: var(--hr-red); } .hr-orange { color: var(--hr-orange); } .hr-blue { color: var(--hr-blue); } .hr-gray { color: var(--hr-dim); }
+.hr-warn { color: var(--hr-orange); }
+.hr-dim { color: var(--hr-dim); }
+.hr-small { font-size: 13px; line-height: 18px; white-space: pre-wrap; }
+.hr-chevron { flex: none; color: var(--hr-dim); font-size: 24px; line-height: 1; }
+.hr-track { display: block; width: 100%; max-width: 420px; height: 4px; margin: 5px 0 2px; border-radius: 2px; overflow: hidden; background: var(--hr-fill); }
+.hr-fill { display: block; height: 100%; border-radius: 2px; background: var(--hr-blue); }
+.hr-line { position: relative; display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; font-size: 14px; line-height: 20px; }
+.hr-line > .hr-dot + span { color: var(--hr-text); }
+.hr-line + .hr-line { border-top: .5px solid var(--hr-line); }
+.hr-stack { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
+.hr-stack.hr-red strong { color: var(--hr-red); } .hr-line.hr-stack.hr-red { color: var(--hr-text); }
+.hr-between { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.hr-between > span { flex: none; }
+.hr-break { overflow-wrap: anywhere; font-weight: 500; }
+
+/* Details sheet */
+.hr-backdrop { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .5); animation: hr-fade .2s; }
+.hr-sheet { width: 100%; max-width: 680px; max-height: 100%; overflow-y: auto; border-radius: 22px; padding: 22px; background: rgba(30, 30, 32, .86); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 30px 80px rgba(0, 0, 0, .6); animation: hr-rise .35s var(--hr-ease); }
+.hr-sheet .hr-list { background: rgba(120, 120, 128, .18); }
+.hr-sheethead { display: flex; align-items: flex-start; gap: 16px; }
+.hr-sheethead .hr-thumb { width: 78px; border-radius: 10px; }
+.hr-sheettitle { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; }
+.hr-explain { margin: 18px 0 16px; font-size: 15px; line-height: 21px; }
+.hr-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0; }
+.hr-select { min-height: 36px; border: 0; border-radius: 10px; padding: 0 12px; background: var(--hr-surface-2); color: var(--hr-text); font: inherit; font-size: 15px; }
+.hr-sheet .hr-group { margin: 20px 0 0; }
+
+@keyframes hr-fade { from { opacity: 0; } }
+@keyframes hr-rise { from { opacity: 0; transform: translateY(24px) scale(.98); } }
+@media (hover: none) { .hr-nav { display: none; } }
+@media (max-width: 600px) {
+    :root { --hr-side: 16px; }
+    .hr-strip { gap: 12px; }
+    .hr-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 20px 12px; }
+    .hr-tiles { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .hr-backdrop { align-items: flex-end; padding: 40px 0 0; }
+    .hr-sheet { border-radius: 22px 22px 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { .hr-root *, .hr-page, .hr-page *, .hr-backdrop, .hr-backdrop * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-transparency: reduce) { .hr-sheet, .hr-tag, .hr-rank { background: var(--hr-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }

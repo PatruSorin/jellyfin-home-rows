@@ -1,0 +1,304 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Jellyfin.Plugin.HomeRows;
+
+[ApiController]
+[Route("HomeRows")]
+public class HomeRowsController(ArrClient arr) : ControllerBase
+{
+    private const string Admin = "RequiresElevation";
+    private const string Service = "{service:regex(^(radarr|sonarr)$)}";
+
+    [HttpGet("app.js")]
+    [HttpGet("requests.js")]
+    [HttpGet("style.css")]
+    [AllowAnonymous]
+    public ActionResult Asset()
+    {
+        var name = Path.GetFileName(Request.Path.Value!).ToLowerInvariant();
+        var stream = typeof(Plugin).Assembly.GetManifestResourceStream("web." + name);
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return File(stream, name.EndsWith(".css", StringComparison.Ordinal) ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8");
+    }
+
+    /// <summary>Display settings for any signed-in user. Holds no addresses or keys.</summary>
+    [HttpGet("Settings")]
+    [Authorize]
+    public ActionResult Settings()
+    {
+        var c = Plugin.Instance!.Configuration;
+        var hidden = c.HideGenres.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return Json(new JsonObject
+        {
+            ["genreRows"] = Math.Clamp(c.GenreRows, 0, 30),
+            ["becauseRows"] = Math.Clamp(c.BecauseRows, 0, 8),
+            ["cardsPerRow"] = Math.Clamp(c.CardsPerRow, 5, 40),
+            ["hideGenres"] = new JsonArray([.. hidden.Select(h => (JsonNode)h)])
+        });
+    }
+
+    [HttpGet("Requests")]
+    [Authorize(Policy = Admin)]
+    public async Task<ActionResult> Overview(CancellationToken ct)
+    {
+        var both = await Task.WhenAll(LoadAsync("radarr", ct), LoadAsync("sonarr", ct)).ConfigureAwait(false);
+        return Json(new JsonObject { ["radarr"] = both[0], ["sonarr"] = both[1] });
+    }
+
+    [HttpGet(Service + "/Test")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Test(string service, CancellationToken ct) => Run(async () =>
+    {
+        var status = await arr.GetAsync(service, "system/status", ct, 15).ConfigureAwait(false);
+        return new JsonObject { ["version"] = Text(status, "version") };
+    });
+
+    [HttpGet(Service + "/{id:int}/History")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> History(string service, int id, CancellationToken ct) => Run(async () =>
+    {
+        var path = service == "radarr" ? $"history/movie?movieId={id}" : $"history/series?seriesId={id}&includeEpisode=true";
+        var list = await arr.GetAsync(service, path, ct).ConfigureAwait(false) as JsonArray ?? [];
+        return new JsonArray([.. list.OfType<JsonObject>().OrderByDescending(h => Text(h, "date"), StringComparer.Ordinal).Take(40).Select(h => new JsonObject
+        {
+            ["event"] = Text(h, "eventType"),
+            ["date"] = Text(h, "date"),
+            ["release"] = Text(h, "sourceTitle"),
+            ["quality"] = Text(h["quality"]?["quality"], "name"),
+            ["episode"] = EpisodeLabel(h["episode"]),
+            ["message"] = Text(h["data"], "message"),
+            ["indexer"] = Text(h["data"], "indexer")
+        })]);
+    });
+
+    /// <summary>Asks every indexer what is available now. This can take a while.</summary>
+    [HttpGet(Service + "/{id:int}/Releases")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Releases(string service, int id, [FromQuery] int? season, CancellationToken ct) => Run(async () =>
+    {
+        if (service == "sonarr" && season is null)
+        {
+            throw new ArrException("Choose a season first.");
+        }
+
+        var path = service == "radarr" ? $"release?movieId={id}" : $"release?seriesId={id}&seasonNumber={season}";
+        var list = await arr.GetAsync(service, path, ct, 180).ConfigureAwait(false) as JsonArray ?? [];
+        return new JsonArray([.. list.OfType<JsonObject>().Take(100).Select(r => new JsonObject
+        {
+            ["guid"] = Text(r, "guid"),
+            ["indexerId"] = Copy(r, "indexerId"),
+            ["title"] = Text(r, "title"),
+            ["indexer"] = Text(r, "indexer"),
+            ["quality"] = Text(r["quality"]?["quality"], "name"),
+            ["size"] = Copy(r, "size"),
+            ["age"] = Copy(r, "age"),
+            ["seeders"] = Copy(r, "seeders"),
+            ["protocol"] = Text(r, "protocol"),
+            ["rejected"] = Flag(r, "rejected"),
+            ["reasons"] = new JsonArray([.. (r["rejections"] as JsonArray ?? []).Select(x => (JsonNode)(x?.ToString() ?? string.Empty))])
+        })]);
+    });
+
+    [HttpPost(Service + "/{id:int}/Search")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Search(string service, int id, [FromQuery] int? season, CancellationToken ct)
+        => Run(() => SearchAsync(service, id, season, ct));
+
+    [HttpPost(Service + "/{id:int}/Monitor")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Monitor(string service, int id, CancellationToken ct) => Run(async () =>
+    {
+        var (path, ids) = service == "radarr" ? ("movie/editor", "movieIds") : ("series/editor", "seriesIds");
+        await arr.SendAsync(service, HttpMethod.Put, path, new JsonObject { [ids] = new JsonArray(id), ["monitored"] = true }, ct).ConfigureAwait(false);
+        return Done();
+    });
+
+    [HttpPost(Service + "/Grab")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Grab(string service, [FromBody] GrabRequest request, CancellationToken ct) => Run(async () =>
+    {
+        await arr.SendAsync(service, HttpMethod.Post, "release", new JsonObject { ["guid"] = request.Guid, ["indexerId"] = request.IndexerId }, ct, 60).ConfigureAwait(false);
+        return Done();
+    });
+
+    /// <summary>Asks the download client for its current state and imports anything that is finished.</summary>
+    [HttpPost("Refresh")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Refresh(CancellationToken ct) => Run(async () =>
+    {
+        foreach (var service in new[] { "radarr", "sonarr" }.Where(ArrClient.IsConfigured))
+        {
+            await arr.SendAsync(service, HttpMethod.Post, "command", new JsonObject { ["name"] = "RefreshMonitoredDownloads" }, ct).ConfigureAwait(false);
+        }
+
+        return Done();
+    });
+
+    /// <summary>Removes one download. With retry, its release is also blocked and a new search starts.</summary>
+    [HttpPost(Service + "/Queue/{queueId:int}/Remove")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> Remove(string service, int queueId, [FromQuery] bool retry, [FromQuery] int? id, [FromQuery] int? season, CancellationToken ct) => Run(async () =>
+    {
+        // skipRedownload: the search below replaces the automatic one, which can be switched off in Radarr/Sonarr.
+        var blocklist = retry ? "true" : "false";
+        await arr.SendAsync(service, HttpMethod.Delete, $"queue/{queueId}?removeFromClient=true&blocklist={blocklist}&skipRedownload=true", null, ct).ConfigureAwait(false);
+        return retry && id is not null ? await SearchAsync(service, id.Value, season, ct).ConfigureAwait(false) : Done();
+    });
+
+    private static JsonObject Done() => new() { ["ok"] = true };
+
+    private static JsonNode? Copy(JsonNode? node, string name) => (node as JsonObject)?[name]?.DeepClone();
+
+    private static string Text(JsonNode? node, string name) => (node as JsonObject)?[name]?.ToString() ?? string.Empty;
+
+    private static bool Flag(JsonNode? node, string name) => (node as JsonObject)?[name] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+
+    private static int Number(JsonNode? node, string name) => (node as JsonObject)?[name] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+
+    private static string EpisodeLabel(JsonNode? e) => e is null ? string.Empty
+        : string.Create(CultureInfo.InvariantCulture, $"S{Number(e, "seasonNumber"):00}E{Number(e, "episodeNumber"):00}");
+
+    private static string Poster(JsonNode item) => (item["images"] as JsonArray ?? [])
+        .Where(i => Text(i, "coverType") == "poster").Select(i => Text(i, "remoteUrl")).FirstOrDefault() ?? string.Empty;
+
+    private async Task<JsonNode> SearchAsync(string service, int id, int? season, CancellationToken ct)
+    {
+        var command = service == "radarr"
+            ? new JsonObject { ["name"] = "MoviesSearch", ["movieIds"] = new JsonArray(id) }
+            : season is null
+                ? new JsonObject { ["name"] = "SeriesSearch", ["seriesId"] = id }
+                : new JsonObject { ["name"] = "SeasonSearch", ["seriesId"] = id, ["seasonNumber"] = season };
+        await arr.SendAsync(service, HttpMethod.Post, "command", command, ct).ConfigureAwait(false);
+        return Done();
+    }
+
+    private async Task<JsonObject> LoadAsync(string service, CancellationToken ct)
+    {
+        if (!ArrClient.IsConfigured(service))
+        {
+            return new JsonObject { ["configured"] = false, ["items"] = new JsonArray() };
+        }
+
+        try
+        {
+            var movies = service == "radarr";
+            var library = arr.GetAsync(service, movies ? "movie" : "series", ct, 60);
+            var queue = arr.GetAsync(service, "queue?page=1&pageSize=1000&" + (movies ? "includeUnknownMovieItems=true" : "includeUnknownSeriesItems=true&includeEpisode=true"), ct);
+            var health = arr.GetAsync(service, "health", ct);
+            var missing = movies ? Task.FromResult<JsonNode?>(null) : arr.GetAsync(service, "wanted/missing?page=1&pageSize=2000&monitored=true", ct, 60);
+            await Task.WhenAll(library, queue, health, missing).ConfigureAwait(false);
+
+            var idName = movies ? "movieId" : "seriesId";
+            var downloads = (queue.Result?["records"] as JsonArray ?? []).OfType<JsonObject>().ToLookup(q => Number(q, idName));
+            var wanted = (missing.Result?["records"] as JsonArray ?? []).OfType<JsonObject>().ToLookup(e => Number(e, "seriesId"));
+            var items = new JsonArray();
+            var known = new JsonArray();
+            foreach (var x in (library.Result as JsonArray ?? []).OfType<JsonObject>())
+            {
+                var id = Number(x, "id");
+                known.Add(Number(x, "tmdbId"));
+                var active = new JsonArray([.. downloads[id].Select(Download)]);
+                var absent = wanted[id].ToList();
+                var stats = x["statistics"];
+
+                // Finished titles are only of interest while something is still downloading for them.
+                var incomplete = movies
+                    ? !Flag(x, "hasFile")
+                    : absent.Count > 0 || Number(stats, "episodeFileCount") == 0 || (Flag(x, "monitored") && Number(stats, "episodeFileCount") < Number(stats, "episodeCount"));
+                if (!incomplete && active.Count == 0)
+                {
+                    continue;
+                }
+
+                items.Add(new JsonObject
+                {
+                    ["service"] = service,
+                    ["id"] = id,
+                    ["tmdbId"] = Number(x, "tmdbId"),
+                    ["title"] = Text(x, "title"),
+                    ["year"] = Number(x, "year"),
+                    ["poster"] = Poster(x),
+                    ["monitored"] = Flag(x, "monitored"),
+                    ["hasFile"] = !incomplete,
+                    ["released"] = movies ? Flag(x, "isAvailable") : absent.Count > 0 || Number(stats, "episodeCount") > 0,
+                    ["added"] = Text(x, "added"),
+                    ["lastSearch"] = movies
+                        ? Text(x, "lastSearchTime")
+                        : absent.Select(e => Text(e, "lastSearchTime")).DefaultIfEmpty(string.Empty).Max(StringComparer.Ordinal),
+                    ["missing"] = absent.Count,
+                    ["seasons"] = new JsonArray([.. absent.Select(e => Number(e, "seasonNumber")).Distinct().Order().Select(s => (JsonNode)s)]),
+                    ["downloads"] = active
+                });
+            }
+
+            return new JsonObject
+            {
+                ["configured"] = true,
+                ["items"] = items,
+                ["known"] = known,
+                ["unmatched"] = new JsonArray([.. downloads[0].Select(Download)]),
+                ["health"] = new JsonArray([.. (health.Result as JsonArray ?? []).Select(h => new JsonObject { ["type"] = Text(h, "type"), ["message"] = Text(h, "message") })])
+            };
+        }
+        catch (ArrException e)
+        {
+            // One app being down must not hide the other one.
+            return new JsonObject { ["configured"] = true, ["error"] = e.Message, ["items"] = new JsonArray() };
+        }
+    }
+
+    private static JsonObject Download(JsonObject q)
+    {
+        var messages = (q["statusMessages"] as JsonArray ?? [])
+            .SelectMany(m => m?["messages"] is JsonArray { Count: > 0 } inner ? inner.Select(i => i?.ToString() ?? string.Empty) : [Text(m, "title")])
+            .Prepend(Text(q, "errorMessage")).Where(s => s.Length > 0).Distinct().Take(6);
+        return new JsonObject
+        {
+            ["id"] = Copy(q, "id"),
+            ["downloadId"] = Text(q, "downloadId"),
+            ["title"] = Text(q, "title"),
+            ["episode"] = EpisodeLabel(q["episode"]),
+            ["season"] = Copy(q, "seasonNumber"),
+            ["status"] = Text(q, "status"),
+            ["state"] = Text(q, "trackedDownloadState"),
+            ["health"] = Text(q, "trackedDownloadStatus"),
+            ["size"] = Copy(q, "size"),
+            ["left"] = Copy(q, "sizeleft"),
+            ["time"] = Text(q, "timeleft"),
+            ["client"] = Text(q, "downloadClient"),
+            ["indexer"] = Text(q, "indexer"),
+            ["messages"] = new JsonArray([.. messages.Select(s => (JsonNode)s)])
+        };
+    }
+
+    private ContentResult Json(JsonNode node)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Content(node.ToJsonString(), "application/json; charset=utf-8");
+    }
+
+    private async Task<ActionResult> Run(Func<Task<JsonNode>> action)
+    {
+        try
+        {
+            return Json(await action().ConfigureAwait(false));
+        }
+        catch (ArrException e)
+        {
+            var result = Json(new JsonObject { ["error"] = e.Message });
+            result.StatusCode = StatusCodes.Status502BadGateway;
+            return result;
+        }
+    }
+
+    public record GrabRequest(string Guid, int IndexerId);
+}

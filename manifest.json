@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "53d67a2e-35c9-4f69-b49b-2e7d42f82fb8",
+    "name": "Home Rows",
+    "overview": "Genre, trending and top-list rows, plus request troubleshooting.",
+    "description": "Adds rows below the home page banner that mix your library with titles you can request, Top 100 pages, and a page to troubleshoot requests in Radarr and Sonarr. Needs Jellyfin Enhanced 12.20 or newer, connected to Seerr.",
+    "owner": "PatruSorin",
+    "category": "General",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "First version.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.0.0.0.zip",
+        "checksum": "ef2ea6ae5ffab17bb10a02b192caf782",
+        "timestamp": "2026-12-26T18:49:41Z"
+      }
+    ]
+  }
+]

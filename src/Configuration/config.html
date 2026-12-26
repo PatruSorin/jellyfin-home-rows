@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head><title>Home Rows</title></head>
+<body>
+<div id="HomeRowsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="HomeRowsForm">
+                <h1>Home Rows</h1>
+                <p>The home rows use the Seerr connection of Jellyfin Enhanced. Radarr and Sonarr are needed for the Requests page. Their API keys are under Settings &gt; General in each app.</p>
+                <p>Use your server's own address, such as http://192.168.1.10:7878. "localhost" usually does not work from inside a container.</p>
+
+                <h2>Radarr</h2>
+                <div class="inputContainer"><input is="emby-input" type="url" id="RadarrUrl" label="Address" placeholder="http://192.168.1.10:7878"></div>
+                <div class="inputContainer"><input is="emby-input" type="password" id="RadarrApiKey" label="API key" autocomplete="off"></div>
+                <h2>Sonarr</h2>
+                <div class="inputContainer"><input is="emby-input" type="url" id="SonarrUrl" label="Address" placeholder="http://192.168.1.10:8989"></div>
+                <div class="inputContainer"><input is="emby-input" type="password" id="SonarrApiKey" label="API key" autocomplete="off"></div>
+
+                <h2>Home page</h2>
+                <div class="inputContainer"><input is="emby-input" type="number" id="GenreRows" min="0" max="30" label="Genre rows"></div>
+                <div class="inputContainer"><input is="emby-input" type="number" id="BecauseRows" min="0" max="8" label="&quot;Because you watched&quot; rows"></div>
+                <div class="inputContainer"><input is="emby-input" type="number" id="CardsPerRow" min="5" max="40" label="Titles per row"></div>
+                <div class="inputContainer"><input is="emby-input" type="text" id="HideGenres" label="Genres to hide, separated by commas"></div>
+
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Save and test connections</span></button>
+                <p id="HomeRowsResult" aria-live="polite" style="white-space:pre-line"></p>
+            </form>
+        </div>
+    </div>
+    <script>
+        (function () {
+            const id = '53d67a2e-35c9-4f69-b49b-2e7d42f82fb8';
+            const page = document.querySelector('#HomeRowsConfigPage');
+            const text = ['RadarrUrl', 'RadarrApiKey', 'SonarrUrl', 'SonarrApiKey', 'HideGenres'];
+            const numbers = ['GenreRows', 'BecauseRows', 'CardsPerRow'];
+            const field = name => page.querySelector('#' + name);
+
+            page.addEventListener('pageshow', () => {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(id).then(c => {
+                    for (const n of [...text, ...numbers]) field(n).value = c[n];
+                }).finally(() => Dashboard.hideLoadingMsg());
+            });
+
+            async function test(service, name) {
+                if (!field(name + 'Url').value.trim()) return name + ': not set up';
+                try {
+                    const r = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('/HomeRows/' + service + '/Test'), dataType: 'json' });
+                    return name + ': connected (version ' + r.version + ')';
+                } catch (e) {
+                    let message = 'could not connect';
+                    try { message = (await e.json()).error || message; } catch { /* no details sent */ }
+                    return name + ': ' + message;
+                }
+            }
+
+            page.querySelector('#HomeRowsForm').addEventListener('submit', async e => {
+                e.preventDefault();
+                const out = page.querySelector('#HomeRowsResult');
+                Dashboard.showLoadingMsg();
+                try {
+                    const c = await ApiClient.getPluginConfiguration(id);
+                    for (const n of text) c[n] = field(n).value.trim();
+                    for (const n of numbers) c[n] = parseInt(field(n).value, 10) || 0;
+                    Dashboard.processPluginConfigurationUpdateResult(await ApiClient.updatePluginConfiguration(id, c));
+                    out.textContent = (await Promise.all([test('radarr', 'Radarr'), test('sonarr', 'Sonarr')])).join('\n');
+                } catch {
+                    out.textContent = 'The settings could not be saved.';
+                } finally {
+                    Dashboard.hideLoadingMsg();
+                }
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
