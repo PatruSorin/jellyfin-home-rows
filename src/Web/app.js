@@ -21,7 +21,7 @@
             error: 'Could not load this list from Seerr.', needUpdate: 'This list needs Jellyfin Enhanced 12.20 or newer.',
             topMovies: 'Top 100 movies', topShows: 'Top 100 shows', popMovies: 'Popular movies', popShows: 'Popular shows',
             gems: 'Hidden gems', recent: 'Best of the 2020s', d2010: 'Best of the 2010s', d2000: 'Best of the 2000s', d1990: 'Best of the 1990s', classics: 'Classics before 1980',
-            left: 'Scroll left', right: 'Scroll right'
+            left: 'Scroll left', right: 'Scroll right', openIn: 'Open in {0}'
         },
         ro: {
             trending: '\u00cen tendin\u021be acum', because: 'Pentru c\u0103 ai v\u0103zut {0}', lists: 'Topuri', request: 'Solicit\u0103',
@@ -30,7 +30,7 @@
             error: 'Lista nu a putut fi \u00eenc\u0103rcat\u0103 din Seerr.', needUpdate: 'Lista necesit\u0103 Jellyfin Enhanced 12.20 sau mai nou.',
             topMovies: 'Top 100 filme', topShows: 'Top 100 seriale', popMovies: 'Filme populare', popShows: 'Seriale populare',
             gems: 'Comori ascunse', recent: 'Cele mai bune din anii 2020', d2010: 'Cele mai bune din anii 2010', d2000: 'Cele mai bune din anii 2000', d1990: 'Cele mai bune din anii 1990', classics: 'Clasice de dinainte de 1980',
-            left: 'Deruleaz\u0103 la st\u00e2nga', right: 'Deruleaz\u0103 la dreapta'
+            left: 'Deruleaz\u0103 la st\u00e2nga', right: 'Deruleaz\u0103 la dreapta', openIn: 'Deschide \u00een {0}'
         }
     };
     const t = (key, arg) => {
@@ -183,6 +183,44 @@
         return mix(owned, wanted);
     }
 
+    // ---------- Radarr and Sonarr links (administrators only) ----------
+    let admin = null, adminFor = null, links = null;
+    async function isAdmin() {
+        const id = api() && userId();
+        if (!id) return false;
+        if (adminFor !== id) {
+            adminFor = id;
+            admin = api().getCurrentUser().then(u => !!(u.Policy && u.Policy.IsAdministrator), () => { adminFor = null; return false; });
+        }
+        return admin;
+    }
+
+    async function appLinks() {
+        if (!await isAdmin()) return { movie: {}, tv: {} };
+        if (!links) {
+            const p = links = Promise.resolve(api().ajax({ type: 'GET', url: api().getUrl('/HomeRows/Links'), dataType: 'json' }));
+            p.catch(() => { if (links === p) links = null; });
+        }
+        return links;
+    }
+
+    function appLink(app, url) {
+        const a = el('a', 'hr-applink', app + ' \u2197');
+        a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.title = t('openIn', app);
+        a.setAttribute('aria-label', t('openIn', app));
+        return a;
+    }
+
+    // Puts the button next to "Requested" once Radarr or Sonarr has the title.
+    async function addAppLink(b) {
+        const [type, id] = b.dataset.key.split(':');
+        try {
+            const url = (await appLinks())[type][id];
+            if (url && b.parentNode && !b.parentNode.querySelector('.hr-applink')) b.after(appLink(type === 'tv' ? 'Sonarr' : 'Radarr', url));
+        } catch (e) { console.warn('[Home Rows] links', e); }
+    }
+
     // ---------- Requests ----------
     async function sendRequest(card) {
         const je = window.JellyfinEnhanced && window.JellyfinEnhanced.jellyseerrAPI;
@@ -201,12 +239,20 @@
         document.querySelectorAll('.hr-req').forEach(b => {
             if (b.dataset.key === keyOf(card.type, card.tmdb)) markRequested(b);
         });
+        // Seerr needs a moment to pass the title on.
+        for (const wait of [5000, 20000]) {
+            setTimeout(() => {
+                links = null;
+                document.querySelectorAll('.hr-done').forEach(b => { if (b.dataset.key === keyOf(card.type, card.tmdb)) addAppLink(b); });
+            }, wait);
+        }
     }
 
     function markRequested(b) {
         b.textContent = t('requested');
         b.className = 'hr-btn hr-req hr-done';
         b.disabled = true;
+        addAppLink(b);
     }
 
     // ---------- Interface ----------
@@ -251,6 +297,8 @@
             const key = keyOf(card.type, card.tmdb);
             const b = button('hr-btn hr-req', t('request'));
             b.dataset.key = key;
+            const foot = el('div', 'hr-foot');
+            foot.append(b);
             if (card.requested || requested.has(key)) markRequested(b);
             let armed = 0;
             b.onclick = async () => {
@@ -270,7 +318,7 @@
                     b.disabled = false; b.textContent = t('failed');
                 }
             };
-            box.append(b);
+            box.append(foot);
         }
         return box;
     }
@@ -329,7 +377,7 @@
         return { cards: ok.slice(0, 100).map(r => fromSeerr(r, lib)) };
     }
 
-    let page = null, pageClosed = null, pausedBanner = false, returnFocus = null;
+    let page = null, pageHash = '', pageWatch = 0, pageClosed = null, pausedBanner = false, returnFocus = null;
 
     // Goes through Media Bar's own pause button, so its state stays right.
     function pauseBanner(pause) {
@@ -346,6 +394,7 @@
     function closePage() {
         if (!page) return;
         page.remove(); page = null;
+        clearInterval(pageWatch);
         document.documentElement.classList.remove('hr-lock');
         pauseBanner(false);
         const done = pageClosed; pageClosed = null;
@@ -364,6 +413,9 @@
             document.body.append(page);
             document.documentElement.classList.add('hr-lock');
             pauseBanner(true);
+            // Jellyfin 12 changes pages without any event, so watch the address and make way for the new page.
+            pageHash = window.location.href;
+            pageWatch = setInterval(() => { if (window.location.href !== pageHash) closePage(); }, 150);
         }
         const bar = navbar();
         page.style.paddingTop = (bar ? Math.max(bar.getBoundingClientRect().bottom, 0) : 0) + 'px';
@@ -403,15 +455,44 @@
 
     document.addEventListener('keydown', e => {
         // Leave Escape to a details popup if one is open on top.
-        if (e.key === 'Escape' && page && page.contains(document.activeElement)) { e.stopPropagation(); closePage(); }
+        if (e.key === 'Escape' && page && page.contains(document.activeElement) && !(e.target.type === 'search' && e.target.value)) { e.stopPropagation(); closePage(); }
     }, true);
     document.addEventListener('click', e => {
         // A navbar link leads to another page, so make way for it (also when it is the current one).
-        const bar = page && navbar();
-        if (bar && bar.contains(e.target) && e.target.closest('a')) closePage();
+        const link = page && e.target.closest && e.target.closest('a[href]'), bar = link && navbar();
+        if (bar && bar.contains(link)) closePage();
     }, true);
     window.addEventListener('hashchange', closePage);
     window.addEventListener('popstate', closePage);
+
+    // ---------- Keeping Media Bar's banner visible ----------
+    // Media Bar moves the home rows by the height it measures above the first ".page" it finds. On Jellyfin 12 that
+    // can be a hidden page, and then the rows are pulled up over the banner whenever they grow while scrolled down
+    // (its issues 202 and 204). This puts the right measure back, and does nothing once Media Bar is fixed.
+    let bannerGuard = true;
+    function keepBanner() {
+        const root = document.documentElement, now = root.style.getPropertyValue('--slideshow-page-offset');
+        if (!now || !bannerGuard) return;
+        const rows = [...document.querySelectorAll('.homeSectionsContainer')].find(e => e.offsetHeight);
+        const home = rows && rows.closest('.page');
+        if (!home) return;
+        const measure = () => Math.max(0, Math.round(home.getBoundingClientRect().top + document.scrollingElement.scrollTop)) + 'px';
+        const right = measure();
+        if (right === now) return;
+        root.style.setProperty('--slideshow-page-offset', right);
+        if (measure() !== right) {   // the measure depends on the value itself, so correcting it would never end
+            bannerGuard = false;
+            root.style.setProperty('--slideshow-page-offset', now);
+            styleWatch.takeRecords();
+            return;
+        }
+        const banner = document.getElementById('slides-container');
+        const top = banner ? Math.round(rows.getBoundingClientRect().top - banner.getBoundingClientRect().top) : 0;
+        if (top > 0) root.style.setProperty('--slideshow-rows-top', top + 'px');
+        styleWatch.takeRecords();   // do not react to the changes made here
+    }
+    const styleWatch = new MutationObserver(keepBanner);
+    styleWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 
     // ---------- Home page ----------
     let root = null, rootUser = null, building = false;
@@ -461,7 +542,7 @@
         if (!host || !host.querySelector('.verticalSection') || building || !api() || !userId()) return;
         if (document.documentElement.classList.contains('layout-tv')) return;
         if (root && rootUser !== userId()) {   // another user signed in: drop everything personal
-            root.remove(); root = null; libraryPromise = seedsPromise = null; cache.clear(); requested.clear();
+            root.remove(); root = null; libraryPromise = seedsPromise = links = null; cache.clear(); requested.clear();
         }
         if (root) { if (root.parentNode !== host) host.append(root); return; }
         building = true;
@@ -480,10 +561,10 @@
     function schedule() {
         if (queued) return;
         queued = true;
-        setTimeout(() => { queued = false; if (Date.now() >= retryAt) attach(); }, 150);
+        setTimeout(() => { queued = false; keepBanner(); if (Date.now() >= retryAt) attach(); }, 150);
     }
 
-    window.HomeRows = { el, button, t, api, seerr: seerrUrl, showPage, closePage, imageBase: CONFIG.imageBase };
+    window.HomeRows = { el, button, t, api, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase };
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     schedule();

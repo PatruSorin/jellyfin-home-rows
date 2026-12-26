@@ -11,7 +11,7 @@ Needs Jellyfin 12 and [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-E
 1. Dashboard > Plugins > Catalog > gear icon, and add this repository:
    `https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/manifest.json`
 2. Install **Home Rows** from the catalog and restart Jellyfin.
-3. Open Dashboard > Plugins > Home Rows, enter the Radarr and Sonarr addresses and API keys, and press Save.
+3. Open Dashboard > Plugins > Home Rows, and check that both apps say "connected". The addresses and API keys come from Jellyfin Enhanced; fill in the fields only to use others.
 
 ## Change it
 

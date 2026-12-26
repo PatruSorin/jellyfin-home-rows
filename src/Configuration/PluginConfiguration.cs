@@ -9,9 +9,14 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public string RadarrApiKey { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the address your browser uses, when it differs from the server's.</summary>
+    public string RadarrPublicUrl { get; set; } = string.Empty;
+
     public string SonarrUrl { get; set; } = string.Empty;
 
     public string SonarrApiKey { get; set; } = string.Empty;
+
+    public string SonarrPublicUrl { get; set; } = string.Empty;
 
     public int GenreRows { get; set; } = 8;
 

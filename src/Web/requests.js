@@ -23,6 +23,7 @@
             sure: 'Confirm?', working: 'Working…', searchStarted: 'Search started. New downloads appear here within a minute or so.', done: 'Done.', approved: 'Approved.', failedAction: 'That did not work.',
             pack: 'This affects every episode in the same download.', history: 'History', noHistory: 'Nothing has been tried yet.', downloads: 'Downloads', season: 'Season {0}', specials: 'Specials', allSeasons: 'All seasons',
             asking: 'Asking your indexers. This can take a minute…', noReleases: 'No releases found.', get: 'Download', seeders: '{0} seeders', days: '{0} days old', left: '{0} left', close: 'Close',
+            find: 'Search titles', noMatch: 'No titles match your search.', notices: 'Notifications', again: 'Try again', againHint: 'Removes and blocks this download, then searches for another release',
             grabbed: 'Sent to download client', downloadFolderImported: 'Added to library', seriesFolderImported: 'Added to library', movieFolderImported: 'Added to library', downloadFailed: 'Download failed',
             episodeFileDeleted: 'File deleted', movieFileDeleted: 'File deleted', episodeFileRenamed: 'File renamed', movieFileRenamed: 'File renamed', downloadIgnored: 'Download ignored'
         },
@@ -42,6 +43,7 @@
             sure: 'Confirmi?', working: 'Se lucrează…', searchStarted: 'Căutarea a pornit. Descărcările noi apar aici în circa un minut.', done: 'Gata.', approved: 'Aprobat.', failedAction: 'Nu a funcționat.',
             pack: 'Afectează toate episoadele din aceeași descărcare.', history: 'Istoric', noHistory: 'Nu s-a încercat nimic încă.', downloads: 'Descărcări', season: 'Sezonul {0}', specials: 'Speciale', allSeasons: 'Toate sezoanele',
             asking: 'Se întreabă indexatoarele. Poate dura un minut…', noReleases: 'Nicio versiune găsită.', get: 'Descarcă', seeders: '{0} seederi', days: 'vechime {0} zile', left: 'mai sunt {0}', close: 'Închide',
+            find: 'Caută titluri', noMatch: 'Niciun titlu nu corespunde căutării.', notices: 'Notificări', again: 'Încearcă din nou', againHint: 'Șterge și blochează această descărcare, apoi caută altă versiune',
             grabbed: 'Trimis la descărcare', downloadFolderImported: 'Adăugat în bibliotecă', seriesFolderImported: 'Adăugat în bibliotecă', movieFolderImported: 'Adăugat în bibliotecă', downloadFailed: 'Descărcare eșuată',
             episodeFileDeleted: 'Fișier șters', movieFileDeleted: 'Fișier șters', episodeFileRenamed: 'Fișier redenumit', movieFileRenamed: 'Fișier redenumit', downloadIgnored: 'Descărcare ignorată'
         }
@@ -146,6 +148,8 @@
 
     // ---------- Page ----------
     let filter = 'all', items = [], timer = 0, view = null, sheet = null;
+    const wide = window.matchMedia('(min-width: 1100px)');
+    wide.addEventListener('change', () => { if (view) view.side.open = wide.matches; });
 
     function posterEl(i) {
         const box = el('span', 'hr-thumb');
@@ -181,8 +185,21 @@
         return list.join('  ·  ');
     }
 
+    // One entry per real download: a season pack is listed once per episode.
+    function packs(i) {
+        const found = new Map();
+        for (const d of i.downloads) {
+            const key = d.downloadId || 'q' + d.id;
+            if (found.has(key)) found.get(key).count++; else found.set(key, { d, count: 1 });
+        }
+        return [...found.values()];
+    }
+    const removeCall = (i, d, retry) => call('POST', i.service + '/Queue/' + d.id + '/Remove?retry=' + retry + '&id=' + i.id
+        + (i.service === 'sonarr' && d.season != null ? '&season=' + d.season : ''));
+
     function rowFor(i) {
-        const row = button('hr-item');
+        const row = el('div', 'hr-item'), open = button('hr-open');
+        row.dataset.key = i.service + i.tmdbId;
         const main = el('span', 'hr-itemmain');
         const title = el('span', 'hr-itemtitle', i.title || '…');
         if (i.year) title.append(el('span', 'hr-dim', '  ' + i.year));
@@ -192,14 +209,37 @@
             const left = running.time && running.time !== '00:00:00' ? '  ·  ' + t('left', running.time) : '';
             main.append(bar(running), el('span', 'hr-dim hr-small', percent(running) + '%' + left));
         }
-        row.append(posterEl(i), main, el('span', 'hr-chevron', '›'));
-        row.onclick = () => openSheet(i, row);
+        open.append(posterEl(i), main);
+        open.onclick = () => openSheet(i, open);
+
+        const side = el('div', 'hr-rowside'), actions = el('div', 'hr-rowactions'), out = el('p', 'hr-note');
+        out.setAttribute('aria-live', 'polite');
+        const started = () => { setTimeout(load, 4000); return t('searchStarted'); };
+        const stuck = i.id ? packs(i).filter(p => isStuck(p.d)) : [];
+        if (stuck.length) {
+            const b = button('hr-pill hr-again', t('again'));
+            b.title = t('againHint');
+            confirmed(b, () => act(b, async () => { for (const p of stuck) await removeCall(i, p.d, true); }, started, out));
+            actions.append(b);
+        } else if (i.id && i.state.group === 'missing') {
+            const b = button('hr-pill hr-again', t('search'));
+            b.onclick = () => act(b, () => call('POST', i.service + '/' + i.id + '/Search'), started, out);
+            actions.append(b);
+        }
+        if (i.link) actions.append(HR.appLink(appName(i.service), i.link));
+        side.append(actions, out);
+        row.append(open, side);
         return row;
     }
 
-    function draw() {
-        if (!view) return;
-        const count = g => g === 'all' ? items.length : items.filter(i => i.state.group === g).length;
+    const plain = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    // auto: a background refresh, which must not take away a button that is being used.
+    function draw(auto) {
+        if (!view || (auto && view.list.querySelector('.hr-armed, button:disabled'))) return;
+        const words = plain(view.search.value).split(/\s+/).filter(Boolean);
+        const matching = items.filter(i => { const name = plain(i.title + ' ' + (i.year || '')); return words.every(w => name.includes(w)); });
+        const count = g => g === 'all' ? matching.length : matching.filter(i => i.state.group === g).length;
         view.segments.replaceChildren(...['all', 'problem', 'active', 'missing', 'waiting'].map(g => {
             const b = button('hr-segment', t(g));
             b.append(el('span', 'hr-count', count(g)));
@@ -207,20 +247,23 @@
             b.onclick = () => { filter = g; draw(); [...view.segments.children].find(x => x.getAttribute('aria-pressed') === 'true').focus(); };
             return b;
         }));
-        const shown = items.filter(i => filter === 'all' || i.state.group === filter);
+        const shown = matching.filter(i => filter === 'all' || i.state.group === filter);
         // Keep the keyboard position when the list refreshes itself.
-        const at = [...view.list.children].indexOf(document.activeElement);
+        const focused = view.list.contains(document.activeElement) ? document.activeElement : null;
+        const key = focused && focused.closest('.hr-item').dataset.key, kind = focused && focused.classList[focused.classList.length - 1];
         view.list.replaceChildren(...shown.map(rowFor));
-        if (at >= 0 && view.list.children[at]) view.list.children[at].focus({ preventScroll: true });
-        view.note.textContent = shown.length ? '' : t('nothing');
+        const row = key && [...view.list.children].find(x => x.dataset.key === key), target = row && row.querySelector('.' + kind);
+        if (target) target.focus({ preventScroll: true });
+        view.note.textContent = shown.length ? '' : t(words.length && items.length ? 'noMatch' : 'nothing');
     }
 
-    function card(title, lines, tone) {
-        const c = el('section', 'hr-group');
-        c.append(el('h2', 'hr-grouptitle', title));
+    function card(title, lines, tone, link) {
+        const c = el('section', 'hr-group'), head = el('div', 'hr-between hr-grouphead');
+        head.append(el('h2', 'hr-grouptitle', title));
+        if (link) head.append(link);
         const body = el('div', 'hr-list');
-        for (const l of lines) { const p = el('p', 'hr-line' + (tone ? ' hr-' + tone : '')); p.append(el('span', 'hr-dot'), el('span', '', l)); body.append(p); }
-        c.append(body);
+        for (const l of lines) { const p = el('p', 'hr-line hr-break' + (tone ? ' hr-' + tone : '')); p.append(el('span', 'hr-dot'), el('span', '', l)); body.append(p); }
+        c.append(head, body);
         return c;
     }
 
@@ -234,20 +277,26 @@
             ]);
             if (view !== mine || !mine) return;
             items = combine(data, requests || []);
-            const cards = [];
-            if (!data.radarr.configured && !data.sonarr.configured) cards.push(card('Home Rows', [t('setup')]));
-            if (!requests) cards.push(card('Seerr', [t('noSeerr')], 'orange'));
+            // What stops the page from working goes above the list, everything else to the side.
+            const alerts = [], notices = [];
+            let total = 0;
+            if (!data.radarr.configured && !data.sonarr.configured) alerts.push(card('Home Rows', [t('setup')]));
+            if (!requests) alerts.push(card('Seerr', [t('noSeerr')], 'orange'));
             for (const s of ['radarr', 'sonarr']) {
-                if (data[s].error) cards.push(card(appName(s), [data[s].error], 'red'));
+                if (data[s].error) alerts.push(card(appName(s), [data[s].error], 'red'));
                 const bad = (data[s].health || []).filter(h => h.type === 'error' || h.type === 'warning');
-                if (bad.length) cards.push(card(t('health', appName(s)), bad.map(h => h.message), 'orange'));
+                if (bad.length) notices.push(card(t('health', appName(s)), bad.map(h => h.message), 'orange'));
                 const lost = data[s].unmatched || [];
-                if (lost.length) cards.push(card(t('unmatched') + ' (' + appName(s) + ')', lost.slice(0, 10).map(d => d.title)));
+                if (lost.length) notices.push(card(t('unmatched') + ' (' + appName(s) + ')', lost.slice(0, 10).map(d => d.title), '', data[s].queueLink && HR.appLink(appName(s), data[s].queueLink)));
+                total += bad.length + lost.length;
             }
-            view.cards.replaceChildren(...cards);
-            draw();
+            view.alerts.replaceChildren(...alerts);
+            view.notices.replaceChildren(...notices);
+            view.side.hidden = !total;
+            view.total.textContent = total;
+            draw(true);
             const nameless = items.filter(i => !i.title);
-            if (nameless.length) Promise.all(nameless.map(nameItem)).then(() => { if (view === mine) draw(); });
+            if (nameless.length) Promise.all(nameless.map(nameItem)).then(() => { if (view === mine) draw(true); });
         } catch (e) {
             if (view === mine && mine) mine.note.textContent = e.message;
         } finally {
@@ -259,13 +308,27 @@
         const refresh = button('hr-pill', t('refresh'));
         const note = el('p', 'hr-note', t('loading'));
         note.setAttribute('aria-live', 'polite');
-        view = { segments: el('div', 'hr-segments'), cards: el('div'), list: el('div', 'hr-list'), note };
+        const search = el('input', 'hr-search');
+        search.type = 'search'; search.placeholder = t('find'); search.setAttribute('aria-label', t('find'));
+        search.oninput = () => draw();
+        // Escape empties the search first; a second press closes the page.
+        search.onkeydown = e => { if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; draw(); } };
+        const side = el('details', 'hr-side'), heading = el('summary', 'hr-sidetitle', t('notices')), total = el('span', 'hr-count');
+        heading.append(total);
+        side.open = wide.matches; side.hidden = true;
+        view = { segments: el('div', 'hr-segments'), alerts: el('div'), notices: el('div'), list: el('div', 'hr-list'), note, search, side, total };
+        side.append(heading, view.notices);
         refresh.onclick = () => act(refresh, () => call('POST', 'Refresh'), () => { setTimeout(load, 2500); return t('done'); }, note);
         const tools = el('div', 'hr-tools');
-        tools.append(view.segments, refresh);
+        const right = el('div', 'hr-toolsend');
+        right.append(search, refresh);
+        tools.append(view.segments, right);
+        const columns = el('div', 'hr-columns'), main = el('div', 'hr-main');
+        main.append(view.alerts, note, view.list);
+        columns.append(main, side);
         items = [];
         const mine = view;
-        HR.showPage(t('title'), [tools, view.cards, note, view.list], () => { closeSheet(); if (view === mine) { clearTimeout(timer); view = null; } });
+        HR.showPage(t('title'), [tools, columns], () => { closeSheet(); if (view === mine) { clearTimeout(timer); view = null; } });
         load();
     }
 
@@ -373,6 +436,7 @@
             call('GET', base + '/History').then(h => list.replaceChildren(...(h.length ? h.map(historyLine) : [el('p', 'hr-line hr-dim', t('noHistory'))])),
                 e => list.replaceChildren(el('p', 'hr-line hr-red', e.message)));
         }
+        if (i.link) actions.append(HR.appLink(appName(i.service), i.link));
         box.append(panel);
         document.body.append(box);
         if (page) page.inert = true;
@@ -392,13 +456,7 @@
     function downloadList(i, base, out, later) {
         const group = el('section', 'hr-group'), list = el('div', 'hr-list');
         group.append(el('h3', 'hr-grouptitle', t('downloads')), list);
-        // A season pack is listed once per episode; show it as the single download it is.
-        const packs = new Map();
-        for (const d of i.downloads) {
-            const key = d.downloadId || 'q' + d.id;
-            if (packs.has(key)) packs.get(key).count++; else packs.set(key, { d, count: 1 });
-        }
-        for (const { d, count } of packs.values()) {
+        for (const { d, count } of packs(i)) {
             const line = el('div', 'hr-line hr-stack');
             line.append(el('strong', 'hr-break', d.title), bar(d), el('span', 'hr-dim hr-small',
                 [percent(d) + '%', size(d.size), count === 1 ? d.episode : t('season', d.season), d.client, d.indexer].filter(Boolean).join('  ·  ')));
@@ -407,8 +465,7 @@
             const buttons = el('div', 'hr-actions');
             for (const [label, retry] of [['retry', true], ['remove', false]]) {
                 const b = button('hr-pill ' + (retry ? isStuck(d) ? 'hr-primary' : '' : 'hr-danger'), t(label));
-                const query = '?retry=' + retry + '&id=' + i.id + (i.service === 'sonarr' && d.season != null ? '&season=' + d.season : '');
-                confirmed(b, () => act(b, () => call('POST', i.service + '/Queue/' + d.id + '/Remove' + query), () => { line.remove(); return later(t(retry ? 'searchStarted' : 'done')); }, out));
+                confirmed(b, () => act(b, () => removeCall(i, d, retry), () => { line.remove(); return later(t(retry ? 'searchStarted' : 'done')); }, out));
                 buttons.append(b);
             }
             line.append(buttons);
@@ -435,17 +492,6 @@
     }
 
     // ---------- Navbar button, placed left of Search; the existing buttons are not touched ----------
-    let admin = null, adminFor = null;
-    async function isAdmin() {
-        const id = api() && api().getCurrentUserId();
-        if (!id) return false;
-        if (adminFor !== id) {
-            adminFor = id;
-            admin = api().getCurrentUser().then(u => !!(u.Policy && u.Policy.IsAdministrator), () => { adminFor = null; return false; });
-        }
-        return admin;
-    }
-
     let placing = false;
     async function place() {
         if (placing) return;
@@ -453,7 +499,7 @@
         try {
             const search = document.querySelector('.MuiAppBar-root a[href*="/search"], .MuiToolbar-root a[href*="/search"]') || document.querySelector('.skinHeader .headerSearchButton');
             const current = document.getElementById('hr-navbutton');
-            const ok = search && await isAdmin();
+            const ok = search && await HR.isAdmin();
             if (!ok) { if (current) current.remove(); return; }
             if (current && current.parentNode === search.parentNode) return;
             if (current) current.remove();

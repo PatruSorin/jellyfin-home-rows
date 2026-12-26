@@ -54,12 +54,27 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
         return Json(new JsonObject { ["radarr"] = both[0], ["sonarr"] = both[1] });
     }
 
+    /// <summary>The Radarr and Sonarr page of every title they know, by TMDB id.</summary>
+    [HttpGet("Links")]
+    [Authorize(Policy = Admin)]
+    public async Task<ActionResult> Links(CancellationToken ct)
+    {
+        var both = await Task.WhenAll(LinksAsync("radarr", "movie", ct), LinksAsync("sonarr", "series", ct)).ConfigureAwait(false);
+        return Json(new JsonObject { ["movie"] = both[0], ["tv"] = both[1] });
+    }
+
     [HttpGet(Service + "/Test")]
     [Authorize(Policy = Admin)]
     public Task<ActionResult> Test(string service, CancellationToken ct) => Run(async () =>
     {
-        var status = await arr.GetAsync(service, "system/status", ct, 15).ConfigureAwait(false);
-        return new JsonObject { ["version"] = Text(status, "version") };
+        var s = arr.Settings(service);
+        var result = new JsonObject { ["source"] = s.Source, ["address"] = s.Url, ["available"] = s.Available };
+        if (s.Source != "none")
+        {
+            result["version"] = Text(await arr.GetAsync(service, "system/status", ct, 15).ConfigureAwait(false), "version");
+        }
+
+        return result;
     });
 
     [HttpGet(Service + "/{id:int}/History")]
@@ -135,7 +150,7 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
     [Authorize(Policy = Admin)]
     public Task<ActionResult> Refresh(CancellationToken ct) => Run(async () =>
     {
-        foreach (var service in new[] { "radarr", "sonarr" }.Where(ArrClient.IsConfigured))
+        foreach (var service in new[] { "radarr", "sonarr" }.Where(arr.IsConfigured))
         {
             await arr.SendAsync(service, HttpMethod.Post, "command", new JsonObject { ["name"] = "RefreshMonitoredDownloads" }, ct).ConfigureAwait(false);
         }
@@ -181,9 +196,36 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
         return Done();
     }
 
+    // Radarr uses the TMDB id in its addresses, Sonarr a text such as "the-wire".
+    private string TitleLink(string service, JsonNode x)
+    {
+        var slug = Text(x, "titleSlug");
+        slug = slug.Length == 0 && service == "radarr" ? Text(x, "tmdbId") : slug;
+        return slug.Length == 0 ? string.Empty : arr.Link(service, (service == "radarr" ? "movie/" : "series/") + Uri.EscapeDataString(slug));
+    }
+
+    private async Task<JsonObject> LinksAsync(string service, string path, CancellationToken ct)
+    {
+        var links = new JsonObject();
+        try
+        {
+            var list = arr.IsConfigured(service) ? await arr.GetAsync(service, path, ct, 60).ConfigureAwait(false) as JsonArray : null;
+            foreach (var x in (list ?? []).OfType<JsonObject>().Where(x => Number(x, "tmdbId") > 0))
+            {
+                links[Text(x, "tmdbId")] = TitleLink(service, x);
+            }
+        }
+        catch (ArrException)
+        {
+            // Without links the cards simply have no button; the Requests page reports the problem.
+        }
+
+        return links;
+    }
+
     private async Task<JsonObject> LoadAsync(string service, CancellationToken ct)
     {
-        if (!ArrClient.IsConfigured(service))
+        if (!arr.IsConfigured(service))
         {
             return new JsonObject { ["configured"] = false, ["items"] = new JsonArray() };
         }
@@ -227,6 +269,7 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
                     ["title"] = Text(x, "title"),
                     ["year"] = Number(x, "year"),
                     ["poster"] = Poster(x),
+                    ["link"] = TitleLink(service, x),
                     ["monitored"] = Flag(x, "monitored"),
                     ["hasFile"] = !incomplete,
                     ["released"] = movies ? Flag(x, "isAvailable") : absent.Count > 0 || Number(stats, "episodeCount") > 0,
@@ -245,6 +288,7 @@ public class HomeRowsController(ArrClient arr) : ControllerBase
                 ["configured"] = true,
                 ["items"] = items,
                 ["known"] = known,
+                ["queueLink"] = arr.Link(service, "activity/queue"),
                 ["unmatched"] = new JsonArray([.. downloads[0].Select(Download)]),
                 ["health"] = new JsonArray([.. (health.Result as JsonArray ?? []).Select(h => new JsonObject { ["type"] = Text(h, "type"), ["message"] = Text(h, "message") })])
             };
