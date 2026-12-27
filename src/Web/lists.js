@@ -2,45 +2,20 @@
 (function () {
     'use strict';
     const HR = window.HomeRows;
-    if (!HR || HR.editLists) return;
+    if (!HR || !HR.el || HR.editLists) return;
     const { el, button, api } = HR;
 
-    const TEXT = {
-        en: {
-            title: 'Edit top lists', add: 'New list', json: 'Edit as JSON', reset: 'Standard lists', resetSure: 'Replace all lists?', loading: 'Loading…', edit: 'Edit', open: 'Open', remove: 'Delete', sure: 'Delete?',
-            up: 'Move up', down: 'Move down', none: 'There are no lists. The Top lists row is hidden until you add one.', saved: 'Saved.', saving: 'Saving…', failed: 'That did not work. Try again in a moment.',
-            broken: 'The JSON file on the server has a mistake, so the standard lists are shown. Saving here replaces the file; a copy is kept. The mistake: {0}',
-            newList: 'New list', name: 'Name', nameNeeded: 'Give the list a name first.', auto: 'Automatic', chosen: 'Chosen titles', save: 'Save', cancel: 'Cancel', discard: 'Discard changes?', numbered: 'Number the titles 1, 2, 3…',
-            autoHint: 'Fills itself from these rules and stays up to date.', chosenHint: 'Contains exactly the titles you add.',
-            media: 'Show', movies: 'Movies', series: 'Series', order: 'Order', best: 'Best rated', popular: 'Most popular', newest: 'Newest', from: 'From year', to: 'To year', genre: 'Genre', language: 'Original language', any: 'Any',
-            minVotes: 'At least … votes', maxVotes: 'At most … votes', minRating: 'Rating from', maxRuntime: 'Longest, in minutes', votesHint: 'More votes means better known titles.', preview: 'Preview', nothing: 'No titles match these rules.', outdated: 'This needs Jellyfin Enhanced 12.20 or newer.',
-            find: 'Search for a movie or series', addOne: 'Add', added: 'Added', noFound: 'Nothing found.', paste: 'Paste a list', pasteHint: 'One title per line, best with the year: Heat (1995). A list from an AI chat or JSON works too.', pasteAdd: 'Add these', looking: 'Looking up {0}…',
-            addedCount: 'Added: {0}.', notFound: 'Not found, still in the box: {0}. Check the spelling and the year.', titles: 'Titles ({0})', noTitles: 'No titles yet. Search above or paste a list.',
-            ruleKind: 'Automatic', titleKind: '{0} titles', upTo: 'until {0}', since: 'since {0}', votes: '{0}+ votes', jsonHint: 'This is the file {0}. Changing it here checks it first. Titles need only a name and a year; the rest is looked up when you save.', copy: 'Copy', copied: 'Copied.', badJson: 'This is not valid JSON: {0}', missing: 'Not found and left out: {0}.', back: 'Back'
-        },
-        ro: {
-            title: 'Editează topurile', add: 'Listă nouă', json: 'Editează ca JSON', reset: 'Listele standard', resetSure: 'Înlocuiești toate listele?', loading: 'Se încarcă…', edit: 'Editează', open: 'Deschide', remove: 'Șterge', sure: 'Ștergi?',
-            up: 'Mută în sus', down: 'Mută în jos', none: 'Nu există liste. Rândul Topuri rămâne ascuns până adaugi una.', saved: 'Salvat.', saving: 'Se salvează…', failed: 'Nu a funcționat. Încearcă din nou peste câteva momente.',
-            broken: 'Fișierul JSON de pe server are o greșeală, așa că se afișează listele standard. Salvarea de aici înlocuiește fișierul; se păstrează o copie. Greșeala: {0}',
-            newList: 'Listă nouă', name: 'Nume', nameNeeded: 'Dă-i mai întâi un nume listei.', auto: 'Automat', chosen: 'Titluri alese', save: 'Salvează', cancel: 'Renunță', discard: 'Renunți la modificări?', numbered: 'Numerotează titlurile 1, 2, 3…',
-            autoHint: 'Se completează singură după aceste reguli și rămâne la zi.', chosenHint: 'Conține exact titlurile pe care le adaugi.',
-            media: 'Arată', movies: 'Filme', series: 'Seriale', order: 'Ordine', best: 'Cele mai bine notate', popular: 'Cele mai populare', newest: 'Cele mai noi', from: 'Din anul', to: 'Până în anul', genre: 'Gen', language: 'Limba originală', any: 'Oricare',
-            minVotes: 'Cel puțin … voturi', maxVotes: 'Cel mult … voturi', minRating: 'Notă de la', maxRuntime: 'Cel mult, în minute', votesHint: 'Mai multe voturi înseamnă titluri mai cunoscute.', preview: 'Previzualizare', nothing: 'Niciun titlu nu corespunde regulilor.', outdated: 'Necesită Jellyfin Enhanced 12.20 sau mai nou.',
-            find: 'Caută un film sau un serial', addOne: 'Adaugă', added: 'Adăugat', noFound: 'Nu s-a găsit nimic.', paste: 'Lipește o listă', pasteHint: 'Câte un titlu pe rând, ideal cu anul: Heat (1995). Merge și o listă dintr-un chat AI sau JSON.', pasteAdd: 'Adaugă-le', looking: 'Se caută {0}…',
-            addedCount: 'Adăugate: {0}.', notFound: 'Negăsite, au rămas în casetă: {0}. Verifică numele și anul.', titles: 'Titluri ({0})', noTitles: 'Încă nu sunt titluri. Caută mai sus sau lipește o listă.',
-            ruleKind: 'Automat', titleKind: '{0} titluri', upTo: 'până în {0}', since: 'din {0}', votes: 'peste {0} voturi', jsonHint: 'Acesta este fișierul {0}. Modificările de aici sunt verificate întâi. Titlurile au nevoie doar de nume și an; restul se caută la salvare.', copy: 'Copiază', copied: 'Copiat.', badJson: 'Nu este JSON valid: {0}', missing: 'Negăsite și omise: {0}.', back: 'Înapoi'
-        }
-    };
-    const lang = () => (document.documentElement.lang || navigator.language || 'en').slice(0, 2) === 'ro' ? 'ro' : 'en';
-    const t = (key, arg) => TEXT[lang()][key].replaceAll('{0}', () => arg);
+    const t = HR.texts('lists');
 
-    // TMDB's genres; movies and series have different ones.
+
+    // The genres of TMDB that movies and series have.
     const GENRES = {
-        movie: { 28: ['Action', 'Acțiune'], 12: ['Adventure', 'Aventuri'], 16: ['Animation', 'Animație'], 35: ['Comedy', 'Comedie'], 80: ['Crime', 'Crimă'], 99: ['Documentary', 'Documentar'], 18: ['Drama', 'Dramă'], 10751: ['Family', 'Familie'], 14: ['Fantasy', 'Fantastic'], 36: ['History', 'Istoric'], 27: ['Horror', 'Groază'], 10402: ['Music', 'Muzică'], 9648: ['Mystery', 'Mister'], 10749: ['Romance', 'Romantic'], 878: ['Science Fiction', 'SF'], 53: ['Thriller', 'Thriller'], 10752: ['War', 'Război'], 37: ['Western', 'Western'] },
-        tv: { 10759: ['Action & Adventure', 'Acțiune și aventuri'], 16: ['Animation', 'Animație'], 35: ['Comedy', 'Comedie'], 80: ['Crime', 'Crimă'], 99: ['Documentary', 'Documentar'], 18: ['Drama', 'Dramă'], 10751: ['Family', 'Familie'], 10762: ['Kids', 'Copii'], 9648: ['Mystery', 'Mister'], 10764: ['Reality', 'Reality'], 10765: ['Sci-Fi & Fantasy', 'SF și fantastic'], 10768: ['War & Politics', 'Război și politică'], 37: ['Western', 'Western'] }
+        movie: [28, 12, 16, 35, 80, 99, 18, 10751, 14, 36, 27, 10402, 9648, 10749, 878, 53, 10752, 37],
+        tv: [10759, 16, 35, 80, 99, 18, 10751, 10762, 9648, 10764, 10765, 10768, 37]
     };
     const LANGUAGES = ['en', 'ro', 'fr', 'de', 'it', 'es', 'pt', 'nl', 'da', 'sv', 'no', 'fi', 'pl', 'cs', 'hu', 'el', 'tr', 'ru', 'uk', 'he', 'ar', 'fa', 'hi', 'ja', 'ko', 'zh', 'cn', 'th'];
-    const languageName = code => { if (code === 'cn') return lang() === 'ro' ? 'Cantoneză' : 'Cantonese'; try { const n = new Intl.DisplayNames([lang()], { type: 'language' }).of(code); return n[0].toUpperCase() + n.slice(1); } catch (e) { return code; } };
+    // TMDB says "cn" for Cantonese.
+    const languageName = code => { try { const n = new Intl.DisplayNames([HR.locale()], { type: 'language' }).of(code === 'cn' ? 'yue' : code); return n[0].toUpperCase() + n.slice(1); } catch (e) { return code; } };
 
     // ---------- Server ----------
     let state = null, draft = null;
@@ -103,8 +78,8 @@
 
     function describe(l) {
         if (l.titles) return t('titleKind', l.titles.length);
-        const r = l.rule, g = r.genre && GENRES[r.media][r.genre];
-        return [t('ruleKind'), t(r.media === 'tv' ? 'series' : 'movies'), t(r.order === 'new' ? 'newest' : r.order), g && g[lang() === 'ro' ? 1 : 0], r.language && languageName(r.language),
+        const r = l.rule;
+        return [t('auto'), t(r.media === 'tv' ? 'series' : 'movies'), t(r.order === 'new' ? 'newest' : r.order), r.genre && HR.genreName(r.genre), r.language && languageName(r.language),
             r.from && r.to ? r.from + '–' + r.to : r.from ? t('since', r.from) : r.to ? t('upTo', r.to) : '', r.minVotes && t('votes', r.minVotes)].filter(Boolean).join('  ·  ');
     }
 
@@ -116,7 +91,7 @@
         try { changed(await send({ type: 'GET', url: api().getUrl('/HomeRows/Lists') })); } catch (e) { return say(note, e.message, true); }
         if (!note.isConnected) return;
         say(note, message || '');
-        if (state.error) say(note, t('broken', state.error), true);
+        if (state.error) say(note, t('broken', HR.message(state.error)), true);
 
         const add = button('hr-pill hr-primary', t('add')), json = button('hr-pill', t('json')), reset = button('hr-pill', t('reset'));
         add.onclick = () => editor(-1);
@@ -143,9 +118,9 @@
                 const up = iconButton('arrow_upward', t('up') + ': ' + HR.listName(l), () => change(move(lists, i, i - 1), [i - 1, 0]));
                 const down = iconButton('arrow_downward', t('down') + ': ' + HR.listName(l), () => change(move(lists, i, i + 1), [i + 1, 1]));
                 up.disabled = !i; down.disabled = i === lists.length - 1;
-                const edit = button('hr-pill hr-again', t('edit')), remove = button('hr-pill hr-again hr-danger', t('remove'));
+                const edit = button('hr-pill hr-again', t('edit')), remove = button('hr-pill hr-again hr-danger', t('delete'));
                 edit.onclick = () => editor(i);
-                confirmed(remove, t('sure'), () => change(lists.filter((_, n) => n !== i)));
+                confirmed(remove, t('delete') + '?', () => change(lists.filter((_, n) => n !== i)));
                 side.append(up, down, edit, remove);
                 row.append(text, side);
                 return row;
@@ -205,7 +180,7 @@
         top.append(field(t('name'), name), kind, rankedBox);
         actions.append(saveIt, cancel, note);
         const drawBody = () => { hint.textContent = t(mine.kind === 'auto' ? 'autoHint' : 'chosenHint'); body.replaceChildren(...(mine.kind === 'auto' ? ruleForm(mine) : titleForm(mine))); };
-        HR.showPage(mine.index < 0 ? t('newList') : mine.name, [actions, top, hint, body]);
+        HR.showPage(mine.index < 0 ? t('add') : mine.name, [actions, top, hint, body]);
         drawBody();
         if (mine.index < 0) name.focus();
     }
@@ -241,7 +216,7 @@
             return i;
         };
         const draw = () => {
-            const own = lang() === 'ro' ? 1 : 0, genres = Object.entries(GENRES[r.media]).map(([id, n]) => [id, n[own]]).sort((a, b) => a[1].localeCompare(b[1]));
+            const genres = GENRES[r.media].map(id => [id, HR.genreName(id)]).sort((a, b) => a[1].localeCompare(b[1]));
             const languages = LANGUAGES.concat(r.language && !LANGUAGES.includes(r.language) ? r.language : []).map(c => [c, languageName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
             form.replaceChildren(
                 field(t('media'), choice('media', [['movie', t('movies')], ['tv', t('series')]])),
@@ -282,7 +257,7 @@
         const find = el('input', 'hr-input'), results = el('div', 'hr-list hr-results'), list = el('div', 'hr-list'), heading = el('h2', 'hr-grouptitle');
         const line = (x, ...actions) => {
             const row = el('div', 'hr-item hr-compact'), main = el('span', 'hr-itemmain'), side = el('div', 'hr-rowside hr-rowactions');
-            main.append(el('span', 'hr-itemtitle', x.title || 'TMDB ' + x.tmdb), el('span', 'hr-dim hr-small', [x.year, x.type && HR.t(x.type), x.rating && '★ ' + x.rating].filter(Boolean).join('  ·  ')));
+            main.append(el('span', 'hr-itemtitle', x.title || 'TMDB ' + x.tmdb), el('span', 'hr-dim hr-small', [x.year, x.type && HR.t(x.type), x.rating && '★ ' + HR.number(x.rating, 1)].filter(Boolean).join('  ·  ')));
             side.append(...actions);
             row.append(image(x.poster), main, side);
             return row;
@@ -293,7 +268,7 @@
                 const up = iconButton('arrow_upward', t('up') + ': ' + x.title, () => { mine.titles = move(mine.titles, i, i - 1); drawList([i - 1, 0]); });
                 const down = iconButton('arrow_downward', t('down') + ': ' + x.title, () => { mine.titles = move(mine.titles, i, i + 1); drawList([i + 1, 1]); });
                 up.disabled = !i; down.disabled = i === mine.titles.length - 1;
-                return line(x, up, down, iconButton('close', t('remove') + ': ' + x.title, () => { mine.titles = mine.titles.filter((_, n) => n !== i); drawList([Math.min(i, mine.titles.length - 1), 2]); drawResults(); }));
+                return line(x, up, down, iconButton('close', t('delete') + ': ' + x.title, () => { mine.titles = mine.titles.filter((_, n) => n !== i); drawList([Math.min(i, mine.titles.length - 1), 2]); drawResults(); }));
             }));
             if (!mine.titles.length) list.append(el('p', 'hr-line hr-dim', t('noTitles')));
             else if (focus) { const b = list.children[focus[0]].querySelectorAll('.hr-icon'); (b[focus[1]].disabled ? b[1 - focus[1]] : b[focus[1]]).focus(); }

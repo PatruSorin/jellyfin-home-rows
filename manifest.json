@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.8.0.0",
+        "changelog": "Everything is shown in the language chosen in Jellyfin (English or Romanian): tags, genre names, ratings, dates, error messages and the settings page. Words that Jellyfin has itself now come from its own translations.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.8.0.0.zip",
+        "checksum": "2ac25447e4472d72b966fb0e2c52aaef",
+        "timestamp": "2026-12-27T09:04:54Z"
+      },
+      {
         "version": "1.7.1.0",
         "changelog": "A film that is both in your library and in a Seerr list no longer shows up twice in the same row.",
         "targetAbi": "12.0.0.0",

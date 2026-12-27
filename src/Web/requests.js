@@ -2,56 +2,12 @@
 (function () {
     'use strict';
     const HR = window.HomeRows;
-    if (!HR || HR.requests) return;
+    if (!HR || !HR.el || HR.requests) return;
     HR.requests = true;
     const { el, button, api } = HR;
 
-    const TEXT = {
-        en: {
-            title: 'Requests', loading: 'Loading…', refresh: 'Check downloads', all: 'All', problem: 'Needs attention', active: 'Downloading',
-            missing: 'Missing', waiting: 'Waiting', nothing: 'Nothing here. All good.', setup: 'Add your Radarr and Sonarr addresses in Dashboard > Plugins > Home Rows to see downloads.',
-            noSeerr: 'Seerr could not be read, so who requested what is not shown.', health: '{0} reports', unmatched: 'Downloads that do not match any title',
-            by: 'Requested by {0}', direct: 'Added directly', lastSearch: 'Last search {0}', never: 'Never searched', movie: 'Movie', show: 'Show', missingEps: '{0} episodes missing',
-            sApproval: 'Waiting for approval', sDeclined: 'Declined', sNotSent: 'Approved, but not in {0}', sGone: 'Seerr thinks it is on the server', sFailed: 'Download has a problem', sImport: 'Downloaded, but could not be added', sDown: 'Downloading',
-            sPaused: 'Paused in the download client', sQueued: 'Queued', sImporting: 'Adding to library', sUnmonitored: 'Not monitored', sUnreleased: 'Not released yet', sNever: 'Never searched', sNotFound: 'No suitable release found',
-            dApproval: 'Approve this request to start looking for it.', dGone: 'Seerr closed this request as finished, but the title is not in {0} or in your library. Try again adds it to {0} directly and starts a search.', dNotSent: 'Seerr approved this, but {0} does not have it. Try again adds it to {0} directly and starts a search. If this keeps happening, check the {0} settings in Seerr.',
-            dFailed: 'This download is stuck or failed. Try another release: this one is removed and blocked, and a new search starts.', dImport: 'The files arrived, but {0} could not add them. The message below says why.',
-            dDown: 'Nothing to do. It is added to your library when it finishes.', dPaused: 'Resume it in your download client, or try another release.', dQueued: 'It starts when the download client has a free slot.',
-            dUnmonitored: '{0} ignores this title until monitoring is on.', dUnreleased: 'It is searched automatically once it is released.', dNever: 'No search has run for this title. Start one now.',
-            dNotFound: 'The last search found nothing that fits your quality rules. Search again, or see what is available and choose a release yourself.',
-            search: 'Search now', releases: 'Choose a release', monitor: 'Turn on monitoring', approve: 'Approve', retry: 'Try another release', remove: 'Remove download',
-            sure: 'Confirm?', working: 'Working…', searchStarted: 'Search started. New downloads appear here within a minute or so.', done: 'Done.', approved: 'Approved.', failedAction: 'That did not work.',
-            pack: 'This affects every episode in the same download.', history: 'History', noHistory: 'Nothing has been tried yet.', downloads: 'Downloads', season: 'Season {0}', specials: 'Specials', allSeasons: 'All seasons',
-            asking: 'Asking your indexers. This can take a minute…', noReleases: 'No releases found.', get: 'Download', seeders: '{0} seeders', days: '{0} days old', left: '{0} left', close: 'Close',
-            find: 'Search titles', noMatch: 'No titles match your search.', notices: 'Notifications', again: 'Try again', againHint: 'Removes and blocks this download, then searches for another release',
-            hintSearch: 'Searches your indexers again', hintMonitor: 'Turns on monitoring, then searches', hintAdd: 'Adds this title to {0} and searches for it', added: 'Added with the {0} profile. The search has started.',
-            grabbed: 'Sent to download client', downloadFolderImported: 'Added to library', seriesFolderImported: 'Added to library', movieFolderImported: 'Added to library', downloadFailed: 'Download failed',
-            episodeFileDeleted: 'File deleted', movieFileDeleted: 'File deleted', episodeFileRenamed: 'File renamed', movieFileRenamed: 'File renamed', downloadIgnored: 'Download ignored'
-        },
-        ro: {
-            title: 'Solicitări', loading: 'Se încarcă…', refresh: 'Verifică descărcările', all: 'Toate', problem: 'Necesită atenție', active: 'Se descarcă',
-            missing: 'Lipsesc', waiting: 'În așteptare', nothing: 'Nimic aici. Totul e în regulă.', setup: 'Adaugă adresele Radarr și Sonarr în Panou de control > Pluginuri > Home Rows pentru a vedea descărcările.',
-            noSeerr: 'Seerr nu a putut fi citit, deci nu se vede cine a făcut solicitările.', health: '{0} raportează', unmatched: 'Descărcări care nu corespund niciunui titlu',
-            by: 'Solicitat de {0}', direct: 'Adăugat direct', lastSearch: 'Ultima căutare {0}', never: 'Necăutat', movie: 'Film', show: 'Serial', missingEps: '{0} episoade lipsă',
-            sApproval: 'Așteaptă aprobarea', sDeclined: 'Respins', sNotSent: 'Aprobat, dar lipsește din {0}', sGone: 'Seerr crede că e pe server', sFailed: 'Descărcarea are o problemă', sImport: 'Descărcat, dar nu a putut fi adăugat', sDown: 'Se descarcă',
-            sPaused: 'În pauză în clientul de descărcare', sQueued: 'În coadă', sImporting: 'Se adaugă în bibliotecă', sUnmonitored: 'Nemonitorizat', sUnreleased: 'Încă nelansat', sNever: 'Necăutat', sNotFound: 'Nicio versiune potrivită',
-            dApproval: 'Aprobă solicitarea pentru a începe căutarea.', dGone: 'Seerr a închis solicitarea ca finalizată, dar titlul nu este nici în {0}, nici în biblioteca ta. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare.', dNotSent: 'Seerr a aprobat titlul, dar {0} nu îl are. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare. Dacă se repetă, verifică setările {0} din Seerr.',
-            dFailed: 'Descărcarea e blocată sau a eșuat. Încearcă altă versiune: aceasta e ștearsă și blocată, apoi pornește o nouă căutare.', dImport: 'Fișierele au sosit, dar {0} nu le-a putut adăuga. Mesajul de mai jos spune de ce.',
-            dDown: 'Nu e nimic de făcut. Se adaugă în bibliotecă la final.', dPaused: 'Reia descărcarea în client sau încearcă altă versiune.', dQueued: 'Pornește când clientul are un loc liber.',
-            dUnmonitored: '{0} ignoră titlul până când pornești monitorizarea.', dUnreleased: 'Va fi căutat automat după lansare.', dNever: 'Titlul nu a fost căutat încă. Pornește o căutare.',
-            dNotFound: 'Ultima căutare nu a găsit nimic potrivit cu regulile tale de calitate. Caută din nou sau alege chiar tu o versiune.',
-            search: 'Caută acum', releases: 'Alege o versiune', monitor: 'Pornește monitorizarea', approve: 'Aprobă', retry: 'Încearcă altă versiune', remove: 'Șterge descărcarea',
-            sure: 'Confirmi?', working: 'Se lucrează…', searchStarted: 'Căutarea a pornit. Descărcările noi apar aici în circa un minut.', done: 'Gata.', approved: 'Aprobat.', failedAction: 'Nu a funcționat.',
-            pack: 'Afectează toate episoadele din aceeași descărcare.', history: 'Istoric', noHistory: 'Nu s-a încercat nimic încă.', downloads: 'Descărcări', season: 'Sezonul {0}', specials: 'Speciale', allSeasons: 'Toate sezoanele',
-            asking: 'Se întreabă indexatoarele. Poate dura un minut…', noReleases: 'Nicio versiune găsită.', get: 'Descarcă', seeders: '{0} seederi', days: 'vechime {0} zile', left: 'mai sunt {0}', close: 'Închide',
-            find: 'Caută titluri', noMatch: 'Niciun titlu nu corespunde căutării.', notices: 'Notificări', again: 'Încearcă din nou', againHint: 'Șterge și blochează această descărcare, apoi caută altă versiune',
-            hintSearch: 'Caută din nou în indexatoare', hintMonitor: 'Pornește monitorizarea, apoi caută', hintAdd: 'Adaugă titlul în {0} și îl caută', added: 'Adăugat cu profilul {0}. Căutarea a pornit.',
-            grabbed: 'Trimis la descărcare', downloadFolderImported: 'Adăugat în bibliotecă', seriesFolderImported: 'Adăugat în bibliotecă', movieFolderImported: 'Adăugat în bibliotecă', downloadFailed: 'Descărcare eșuată',
-            episodeFileDeleted: 'Fișier șters', movieFileDeleted: 'Fișier șters', episodeFileRenamed: 'Fișier redenumit', movieFileRenamed: 'Fișier redenumit', downloadIgnored: 'Descărcare ignorată'
-        }
-    };
-    const lang = () => (document.documentElement.lang || navigator.language || 'en').slice(0, 2) === 'ro' ? 'ro' : 'en';
-    const t = (key, arg) => (TEXT[lang()][key] || key).replaceAll('{0}', () => arg);
+    const t = HR.texts('requests');
+
     const appName = service => service === 'radarr' ? 'Radarr' : 'Sonarr';
 
     // ---------- Server calls ----------
@@ -63,23 +19,25 @@
             return await api().ajax(options);
         } catch (e) {
             let message = '';
-            try { const r = await e.json(); message = r.error === true ? r.message : r.error; } catch { /* no details sent */ }
-            throw new Error(typeof message === 'string' && message ? message : t('failedAction'));
+            try { const r = await e.json(); message = r.error === true ? r.message : HR.message(r.error); } catch { /* no details sent */ }
+            throw new Error(typeof message === 'string' && message ? message : t('failed'));
         }
     }
 
     // ---------- Formatting ----------
+    // Radarr and Sonarr name the same event differently.
+    const eventName = e => /Imported$/.test(e) ? 'imported' : /FileDeleted$/.test(e) ? 'fileDeleted' : /FileRenamed$/.test(e) ? 'fileRenamed' : e;
     function ago(iso) {
         const seconds = (Date.parse(iso) - Date.now()) / 1000;
         if (!isFinite(seconds)) return '';
-        const f = new Intl.RelativeTimeFormat(lang(), { numeric: 'auto' });
+        const f = new Intl.RelativeTimeFormat(HR.locale(), { numeric: 'auto' });
         for (const [unit, size] of [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
             if (Math.abs(seconds) >= size) return f.format(Math.round(seconds / size), unit);
         }
         return f.format(0, 'minute');
     }
-    const when = iso => new Intl.DateTimeFormat(lang(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-    const size = b => !b ? '' : b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+    const when = iso => new Intl.DateTimeFormat(HR.dates(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+    const size = b => !b ? '' : b >= 1e9 ? HR.number(b / 1e9, 1) + ' GB' : Math.round(b / 1e6) + ' MB';
     const percent = d => d.size ? Math.min(100, Math.max(0, Math.round(100 * (1 - (d.left || 0) / d.size)))) : 0;
     const seasonName = n => n === 0 ? t('specials') : t('season', n);
     // A never-used date is sent as year 1.
@@ -104,11 +62,11 @@
             if (d.status === 'paused') return { group: 'active', tone: 'orange', s: 'sPaused', d: 'dPaused' };
             if (['importing', 'importPending', 'imported'].includes(d.state)) return { group: 'active', tone: 'blue', s: 'sImporting', d: 'dDown' };
             if (d.status !== 'downloading') return { group: 'active', tone: 'gray', s: 'sQueued', d: 'dQueued' };
-            return { group: 'active', tone: 'blue', s: 'sDown', d: 'dDown' };
+            return { group: 'active', tone: 'blue', s: 'active', d: 'dDown' };
         }
         if (!i.monitored) return { group: 'problem', tone: 'orange', s: 'sUnmonitored', d: 'dUnmonitored' };
         if (!i.released) return { group: 'waiting', tone: 'gray', s: 'sUnreleased', d: 'dUnreleased' };
-        if (!real(i.lastSearch)) return { group: 'missing', tone: 'orange', s: 'sNever', d: 'dNever' };
+        if (!real(i.lastSearch)) return { group: 'missing', tone: 'orange', s: 'never', d: 'dNever' };
         return { group: 'missing', tone: 'orange', s: 'sNotFound', d: 'dNotFound' };
     }
 
@@ -189,7 +147,7 @@
     };
 
     function facts(i) {
-        const list = [t(i.service === 'radarr' ? 'movie' : 'show'), i.by ? t('by', i.by) : t('direct')];
+        const list = [t(i.service === 'radarr' ? 'movie' : 'tv'), i.by ? t('by', i.by) : t('direct')];
         if (i.missing) list.push(t('missingEps', i.missing));
         if (i.id) list.push(real(i.lastSearch) ? t('lastSearch', ago(i.lastSearch)) : t('never'));
         return list.join('  ·  ');
@@ -310,7 +268,7 @@
             if (!data.radarr.configured && !data.sonarr.configured) alerts.push(card('Home Rows', [t('setup')]));
             if (!requests) alerts.push(card('Seerr', [t('noSeerr')], 'orange'));
             for (const s of ['radarr', 'sonarr']) {
-                if (data[s].error) alerts.push(card(appName(s), [data[s].error], 'red'));
+                if (data[s].error) alerts.push(card(appName(s), [HR.message(data[s].error)], 'red'));
                 const bad = (data[s].health || []).filter(h => h.type === 'error' || h.type === 'warning');
                 if (bad.length) notices.push(card(t('health', appName(s)), bad.map(h => h.message), 'orange'));
                 const lost = data[s].unmatched || [];
@@ -475,7 +433,7 @@
     function historyLine(h) {
         const line = el('div', 'hr-line hr-stack' + (h.event === 'downloadFailed' ? ' hr-red' : ''));
         const top = el('div', 'hr-between');
-        top.append(el('strong', '', [t(h.event), h.episode].filter(Boolean).join('  ·  ')), el('span', 'hr-dim hr-small', when(h.date)));
+        top.append(el('strong', '', [t(eventName(h.event)), h.episode].filter(Boolean).join('  ·  ')), el('span', 'hr-dim hr-small', when(h.date)));
         line.append(top, el('span', 'hr-dim hr-small hr-break', [h.release, h.quality, h.indexer].filter(Boolean).join('  ·  ')));
         if (h.message) line.append(el('span', 'hr-small hr-break', h.message));
         return line;
@@ -529,7 +487,7 @@
             const current = document.getElementById('hr-navbutton');
             const ok = search && await HR.isAdmin();
             if (!ok) { if (current) current.remove(); return; }
-            if (current && current.parentNode === search.parentNode) return;
+            if (current && current.parentNode === search.parentNode && current.title === t('title')) return;
             if (current) current.remove();
             const b = button(search.className.replace(/headerSearchButton|Mui-disabled|\bhide\b/g, ''));
             b.id = 'hr-navbutton';

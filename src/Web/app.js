@@ -11,48 +11,7 @@
         imageBase: 'https://image.tmdb.org/t/p/w342', backdropBase: 'https://image.tmdb.org/t/p/w780'
     };
 
-    const TEXT = {
-        en: {
-            trending: 'Trending now', because: 'Because you watched {0}', lists: 'Top lists', request: 'Request',
-            movie: 'Movie', tv: 'Series', requested: 'Requested', onServer: 'On the server', cancel: 'Remove request', failed: 'That did not work. Try again in a moment.',
-            cancelTitle: 'Remove this request?', cancelYes: 'Remove request', cancelNo: 'Keep it',
-            cancelAsk: '\u201c{0}\u201d will no longer be downloaded.', adminOnly: 'This request is already approved, or was made by someone else. An administrator can cancel it.',
-            close: 'Close', loading: 'Loading\u2026', empty: 'Nothing to show here.',
-            error: 'Could not load this list from Seerr.', needUpdate: 'This list needs Jellyfin Enhanced 12.20 or newer.',
-            topMovies: 'Top 100 movies', topShows: 'Top 100 shows', popMovies: 'Popular movies', popShows: 'Popular shows',
-            gems: 'Hidden gems', recent: 'Best of the 2020s', d2010: 'Best of the 2010s', d2000: 'Best of the 2000s', d1990: 'Best of the 1990s', classics: 'Classics before 1980',
-            waiting: '\u201c{0}\u201d is waiting for approval in Seerr.', added: 'Seerr did not pass \u201c{0}\u201d on, so it was added directly.', notAdded: '\u201c{0}\u201d is not being downloaded.',
-            thinksHas: 'Seerr thinks \u201c{0}\u201d is already on the server, so it will not be downloaded. An administrator can add it.',
-            romanian: 'Romanian films', more: 'More', moreOf: 'More: {0}', edit: 'Edit', openIn: 'Open in {0}'
-        },
-        ro: {
-            trending: '\u00cen tendin\u021be acum', because: 'Pentru c\u0103 ai v\u0103zut {0}', lists: 'Topuri', request: 'Solicit\u0103',
-            movie: 'Film', tv: 'Serial', requested: 'Solicitat', onServer: 'Pe server', cancel: 'Renun\u021b\u0103 la solicitare', failed: 'Nu a func\u021bionat. \u00cencearc\u0103 din nou peste c\u00e2teva momente.',
-            cancelTitle: 'Renun\u021bi la solicitare?', cancelYes: 'Renun\u021b\u0103', cancelNo: 'P\u0103streaz\u0103',
-            cancelAsk: '\u201e{0}\u201d nu va mai fi desc\u0103rcat.', adminOnly: 'Solicitarea este deja aprobat\u0103 sau a fost f\u0103cut\u0103 de altcineva. O poate anula un administrator.',
-            close: '\u00cenchide', loading: 'Se \u00eencarc\u0103\u2026', empty: 'Nimic de afi\u0219at aici.',
-            error: 'Lista nu a putut fi \u00eenc\u0103rcat\u0103 din Seerr.', needUpdate: 'Lista necesit\u0103 Jellyfin Enhanced 12.20 sau mai nou.',
-            topMovies: 'Top 100 filme', topShows: 'Top 100 seriale', popMovies: 'Filme populare', popShows: 'Seriale populare',
-            gems: 'Comori ascunse', recent: 'Cele mai bune din anii 2020', d2010: 'Cele mai bune din anii 2010', d2000: 'Cele mai bune din anii 2000', d1990: 'Cele mai bune din anii 1990', classics: 'Clasice de dinainte de 1980',
-            waiting: '\u201e{0}\u201d a\u0219teapt\u0103 aprobarea \u00een Seerr.', added: 'Seerr nu a trimis mai departe \u201e{0}\u201d, a\u0219a c\u0103 a fost ad\u0103ugat direct.', notAdded: '\u201e{0}\u201d nu se descarc\u0103.',
-            thinksHas: 'Seerr crede c\u0103 \u201e{0}\u201d este deja pe server, deci nu va fi desc\u0103rcat. \u00cel poate ad\u0103uga un administrator.',
-            romanian: 'Filme rom\u00e2ne\u0219ti', more: 'Mai multe', moreOf: 'Mai multe: {0}', edit: 'Editeaz\u0103', openIn: 'Deschide \u00een {0}'
-        }
-    };
-    const t = (key, arg) => {
-        const lang = (document.documentElement.lang || navigator.language || 'en').slice(0, 2);
-        return (TEXT[lang] || TEXT.en)[key].replace('{0}', () => arg);
-    };
-
-    // Genre names as Jellyfin may store them (English or Romanian) -> TMDB movie genre id.
-    const GENRES = {
-        action: 28, actiune: 28, adventure: 12, aventuri: 12, animation: 16, animatie: 16, comedy: 35, comedie: 35,
-        crime: 80, crima: 80, documentary: 99, documentar: 99, drama: 18, family: 10751, familie: 10751,
-        fantasy: 14, fantastic: 14, history: 36, istoric: 36, horror: 27, groaza: 27, music: 10402, muzica: 10402,
-        mystery: 9648, mister: 9648, romance: 10749, romantic: 10749, 'science fiction': 878, 'sci-fi': 878, sf: 878,
-        'tv movie': 10770, 'film tv': 10770, thriller: 53, war: 10752, razboi: 10752, western: 37
-    };
-    const genreId = name => GENRES[name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()];
+    const HR = window.HomeRows, { genreName, genreId } = HR, t = HR.texts('home');
 
     // ---------- Data ----------
     const api = () => window.ApiClient;
@@ -259,9 +218,9 @@
         return personalPromise;
     }
 
-    async function genreCards(name, id) {
+    async function genreCards(id) {
         const lib = await library();
-        const inGenre = lib.items.filter(i => i.Type === 'Movie' && (i.Genres || []).includes(name));
+        const inGenre = lib.items.filter(i => i.Type === 'Movie' && (i.Genres || []).some(g => genreId(g) === id));
         const unseen = i => !(i.UserData && i.UserData.Played);
         const owned = shuffle(inGenre.filter(unseen)).concat(shuffle(inGenre.filter(i => !unseen(i)))).map(fromLibrary);
         const [mine, popular] = await Promise.all([
@@ -378,7 +337,7 @@
     // What an error says, from Jellyfin Enhanced's client or Jellyfin's own.
     async function reason(err) {
         const body = err && (err.responseJSON || (typeof err.json === 'function' ? await err.json().catch(() => null) : null));
-        return (body && (body.message || (typeof body.error === 'string' && body.error))) || '';
+        return (body && (body.message || HR.message(body.error))) || '';
     }
 
     async function sendRequest(card) {
@@ -466,7 +425,7 @@
     async function toggleRequest(card) {
         const key = keyOf(card.type, card.tmdb), on = isRequested(card);
         if (busy.has(key)) return;
-        if (on && !await new Promise(done => window.Dashboard.confirm({ title: t('cancelTitle'), text: t('cancelAsk', card.title), confirmText: t('cancelYes'), cancelText: t('cancelNo'), primary: 'delete' }, null, done))) return;
+        if (on && !await new Promise(done => window.Dashboard.confirm({ title: t('cancelTitle'), text: t('cancelAsk', card.title), confirmText: t('cancel'), cancelText: t('cancelNo'), primary: 'delete' }, null, done))) return;
         if (busy.has(key) || isRequested(card) !== on) return;   // changed while the question was open
         busy.add(key);
         cardsOf(key).forEach(paintWanted);
@@ -513,12 +472,7 @@
     const CLOCK = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z"></path></svg>';
     const stateMark = state => '<div class="indicator hr-state hr-state-' + state + '" role="img" title="' + esc(t(state)) + '" aria-label="' + esc(t(state)) + '">' + (state === 'onServer' ? '<span class="material-icons indicatorIcon dns" aria-hidden="true"></span>' : CLOCK) + '</div>';
 
-    // The Movie or Series tag of the same Seerr cards, with their wording once Jellyfin Enhanced has loaded it.
-    function typeTag(type) {
-        const je = window.JellyfinEnhanced, key = 'jellyseerr_card_badge_' + (type === 'tv' ? 'series' : 'movie');
-        const text = je && typeof je.t === 'function' ? je.t(key) : '';
-        return '<div class="hr-type hr-type-' + type + '">' + esc(text && text !== key ? text : t(type)) + '</div>';
-    }
+    const typeTag = type => '<div class="hr-type hr-type-' + type + '">' + esc(t(type)) + '</div>';
 
     // Jellyfin Enhanced moves its corner tags below an indicator box that stands beside them.
     const TAG_SPACE = '<div class="cardIndicators"></div>';
@@ -586,7 +540,7 @@
                 ? '<div class="cardOverlayContainer"><button type="button" class="' + over + 'cardOverlayButton-hover cardOverlayFab-primary"><span aria-hidden="true"></span></button><div class="cardOverlayButton-br flex"></div></div>'
                 : '<button type="button" class="' + over + 'cardOverlayButton-br"><span aria-hidden="true"></span></button>')
             + '</div><div class="cardText cardTextCentered cardText-first" title="' + esc(card.title) + '"><bdi>' + esc(title) + '</bdi></div>'
-            + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc([card.year, card.rating ? '\u2605 ' + Number(card.rating).toFixed(1) : ''].filter(Boolean).join(' \u00b7 ')) || '&nbsp;') + '</bdi></div></div></div>';
+            + '<div class="cardText cardTextCentered cardText-secondary"><bdi>' + (esc([card.year, card.rating ? '\u2605 ' + HR.number(card.rating, 1) : ''].filter(Boolean).join(' \u00b7 ')) || '&nbsp;') + '</bdi></div></div></div>';
         const e = box.firstChild, poster = e.querySelector('.cardImageContainer');
         if (card.poster) setPoster(poster, card.poster);
         e.hrCard = card;
@@ -637,9 +591,6 @@
 
     // Genre tags of titles outside the library. Jellyfin Enhanced tags library items only, so this hands it the
     // genres and it draws them with its own icons, place and style, if the user has its genre tags on.
-    const GENRE_EN = { 28: 'Action', 12: 'Adventure', 16: 'Animation', 35: 'Comedy', 80: 'Crime', 99: 'Documentary', 18: 'Drama', 10751: 'Family', 14: 'Fantasy', 36: 'History', 27: 'Horror', 10402: 'Music', 9648: 'Mystery', 10749: 'Romance', 878: 'Science Fiction', 10770: 'TV Movie', 53: 'Thriller', 10752: 'War', 37: 'Western',
-        10759: 'Action & Adventure', 10762: 'Kids', 10763: 'News', 10764: 'Reality-TV', 10765: 'Sci-Fi & Fantasy', 10766: 'Soap', 10767: 'Talk', 10768: 'War & Politics' };
-    const genreNames = new Map();   // names as the library writes them
     function tagWanted() {
         const je = window.JellyfinEnhanced, tags = je && je.core && je.core.tagLayout;
         if (!tags || !je.genreTags || typeof tags.commitGroup !== 'function' || !(je.currentSettings && je.currentSettings.genreTagsEnabled)) return;
@@ -647,11 +598,12 @@
             card.dataset.hrTagged = '1';
             const box = el('div', 'genre-overlay-container');
             for (const id of (card.hrCard.raw && card.hrCard.raw.genreIds) || []) {
-                if (!GENRE_EN[id]) continue;
-                const tag = el('div', 'genre-tag'), name = genreNames.get(id) || GENRE_EN[id];
+                const name = genreName(id), english = genreName(id, 'en');
+                if (!name) continue;
+                const tag = el('div', 'genre-tag');
                 tag.title = name;
-                tag.dataset.jeGenre = je.genreTags.labelFor(GENRE_EN[id]);
-                tag.append(el('span', 'je-msym-outlined', je.genreTags.iconFor(GENRE_EN[id])), el('span', 'genre-text', name));
+                tag.dataset.jeGenre = je.genreTags.labelFor(english);
+                tag.append(el('span', 'je-msym-outlined', je.genreTags.iconFor(english)), el('span', 'genre-text', name));
                 box.append(tag);
             }
             try { tags.commitGroup(card.querySelector('.cardScalable'), 'genre', box); } catch (e) { console.warn('[Home Rows] genre tags', e); }
@@ -801,7 +753,7 @@
         listsPromise = Promise.resolve(topLists);
         if (!same && root) drawTiles(root.querySelector('.hr-lists'));
     }
-    const listName = l => l.name || (TEXT.en[l.preset] ? t(l.preset) : l.preset);
+    const listName = l => l.name || t(l.preset);
 
     const least = r => r.minVotes || (r.order === 'best' ? 300 : r.order === 'new' ? 20 : 0);   // otherwise obscure titles with three votes win
     function rulePath(r) {
@@ -1108,16 +1060,12 @@
             (await recsOf(item)).slice(0, CONFIG.cardsPerRow).map(r => fromSeerr(r, lib)),
             () => openFeed(t('because', item.Name), n => feedPage(recsPath(item), n))));
 
+        // By number, so that a genre stored in two languages is still one row.
         const count = new Map();
-        for (const i of lib.items) if (i.Type === 'Movie') for (const g of i.Genres || []) count.set(g, (count.get(g) || 0) + 1);
-        const hidden = CONFIG.hideGenres.map(g => g.toLowerCase());
-        const genres = [...count].filter(([g]) => genreId(g) && !hidden.includes(g.toLowerCase()))
-            .sort((a, b) => b[1] - a[1]).slice(0, CONFIG.genreRows)
-            .map(([g]) => {
-                const id = genreId(g);
-                genreNames.set(id, g);
-                return rowEl(g, () => genreCards(g, id), () => openCategory('genre-movie-' + id, g, '/discover/movies/genre/' + id));
-            });
+        for (const i of lib.items) if (i.Type === 'Movie') for (const id of new Set((i.Genres || []).map(genreId))) if (id) count.set(id, (count.get(id) || 0) + 1);
+        const hidden = CONFIG.hideGenres.map(genreId);
+        const genres = [...count].filter(([id]) => !hidden.includes(id)).sort((a, b) => b[1] - a[1]).slice(0, CONFIG.genreRows)
+            .map(([id]) => rowEl(genreName(id), () => genreCards(id), () => openCategory('genre-movie-' + id, genreName(id), '/discover/movies/genre/' + id)));
 
         // One personal row up front, the rest spread between the genres.
         genres.forEach((g, i) => { if (i % 3 === 0 && because.length) box.append(because.shift()); box.append(g); });
@@ -1139,6 +1087,7 @@
             }
             return;
         }
+        if (!HR.ready(schedule)) return;
         root = build();
         rootUser = userId();
         host.append(root);
@@ -1151,10 +1100,19 @@
         setTimeout(() => { queued = false; keepBanner(); tagWanted(); if (Date.now() >= retryAt) attach(); }, 150);
     }
 
-    window.HomeRows = { el, button, t, api, library: currentLibrary, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase,
+    Object.assign(HR, { el, button, t, api, library: currentLibrary, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase,
         // for the page that edits the top lists
-        askLists, listsChanged(r) { keep('lists', r, who()); listsChanged(r); }, listName, loadRule, search, toSaved, findTitles, plain, gridCard: c => cardEl(c, GRID), gridEl, openPage, reason };
+        askLists, listsChanged(r) { keep('lists', r, who()); listsChanged(r); }, listName, loadRule, search, toSaved, findTitles, plain, gridCard: c => cardEl(c, GRID), gridEl, openPage, reason });
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+    // Another display language: everything is built again with the new words.
+    let language = HR.locale();
+    new MutationObserver(() => {
+        if (language === HR.locale()) return;
+        language = HR.locale();
+        closePage();
+        if (root) { root.remove(); root = null; }
+        schedule();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     schedule();
 })();

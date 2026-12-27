@@ -32,7 +32,8 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
     {
         lock (_lock)
         {
-            string? text = null, error = null;
+            string? text = null;
+            JsonObject? error = null;
             JsonArray? lists = null;
             try
             {
@@ -41,7 +42,9 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ListException)
             {
-                error = e.Message;
+                error = (e as ShownException ?? (e is JsonException j
+                    ? new ListException("badJson", ((j.LineNumber ?? 0) + 1).ToString(CultureInfo.InvariantCulture))
+                    : new ListException("cannotRead"))).ToJson();
                 logger.LogWarning("The top lists in {Path} could not be used, so the standard ones are shown: {Message}", FilePath, e.Message);
             }
 
@@ -105,7 +108,7 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
     {
         if (revision != Revision(File.Exists(FilePath) ? File.ReadAllText(FilePath) : null))
         {
-            throw new ListException("The lists were changed somewhere else in the meantime. Open this page again to see them.");
+            throw new ListException("changed");
         }
     }
 
@@ -126,7 +129,7 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             logger.LogError(e, "The top lists could not be written to {Path}", FilePath);
-            throw new ListException("Jellyfin could not write the file with the lists. Check the permissions of its configurations folder.");
+            throw new ListException("cannotWrite");
         }
     }
 
@@ -135,12 +138,12 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
     {
         if (((node as JsonObject)?["lists"] ?? node) is not JsonArray all)
         {
-            throw new ListException("This has to be a JSON array of lists.");
+            throw new ListException("notArray");
         }
 
         if (all.Count > MaxLists)
         {
-            throw new ListException($"There can be at most {MaxLists} lists.");
+            throw new ListException("tooManyLists", MaxLists.ToString(CultureInfo.InvariantCulture));
         }
 
         return new JsonArray([.. all.Select((x, i) => (JsonNode)CleanList(x as JsonObject, i + 1))]);
@@ -156,7 +159,7 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
 
         if (name.Length == 0 && preset.Length == 0)
         {
-            throw new ListException($"List {number} has no name.");
+            throw new ListException("noName", $"{number}");
         }
 
         var list = new JsonObject();
@@ -172,7 +175,7 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
         {
             if (titles.Count > MaxTitles)
             {
-                throw new ListException($"\"{label}\" has more than {MaxTitles} titles.");
+                throw new ListException("tooManyTitles", label, MaxTitles.ToString(CultureInfo.InvariantCulture));
             }
 
             list["titles"] = new JsonArray([.. titles.Select(CleanTitle).OfType<JsonObject>()]);
@@ -183,7 +186,7 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
         }
         else
         {
-            throw new ListException($"\"{label}\" needs either \"titles\" or a \"rule\".");
+            throw new ListException("needsContent", label);
         }
 
         return list;
@@ -301,4 +304,4 @@ public partial class ListStore(IApplicationPaths paths, ILogger<ListStore> logge
 }
 
 /// <summary>A problem with the lists that is worth showing as it is.</summary>
-public class ListException(string message) : Exception(message);
+public class ListException(string key, params string[] args) : ShownException(key, args);

@@ -29,5 +29,6 @@ The lists are kept in `Jellyfin.Plugin.HomeRows.lists.json`, in the `plugins/con
 ## Change it
 
 - `src/Web/style.css` holds the whole look, `src/Web/app.js` the home rows, `src/Web/requests.js` the Requests page, `src/Web/lists.js` the page to edit the top lists.
+- All texts are in `src/Web/text.js`, in English and Romanian. Words that Jellyfin has itself come from its own translations. To add a language, copy the `en` block and translate it.
 - Build with the .NET 10 SDK: `dotnet build src -c Release`
 - For a new release: raise `Version` in `src/Jellyfin.Plugin.HomeRows.csproj`, build, zip the DLL into `dist`, and add an entry to `manifest.json` with the zip's MD5 checksum.

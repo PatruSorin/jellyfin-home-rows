@@ -8,26 +8,26 @@
             <form id="HomeRowsForm">
                 <h1>Home Rows</h1>
                 <p id="HomeRowsResult" aria-live="polite" style="white-space:pre-line;font-weight:600"></p>
-                <p>The home rows use the Seerr connection of Jellyfin Enhanced. Radarr and Sonarr are needed for the Requests page.</p>
-                <p><strong>Leave the address and API key empty to use the ones already saved in Jellyfin Enhanced.</strong> To use others, fill in both; the API keys are under Settings &gt; General in each app.</p>
-                <p>Use your server's own address, such as http://192.168.1.10:7878. "localhost" usually does not work from inside a container.</p>
+                <p data-text="intro"></p>
+                <p><strong data-text="keys"></strong></p>
+                <p data-text="local"></p>
 
-                <h2>Radarr: movies</h2>
-                <div class="inputContainer"><input is="emby-input" type="url" id="RadarrUrl" label="Radarr (movies) address" placeholder="http://192.168.1.10:7878"></div>
-                <div class="inputContainer"><input is="emby-input" type="password" id="RadarrApiKey" label="Radarr (movies) API key" autocomplete="off"></div>
-                <div class="inputContainer"><input is="emby-input" type="url" id="RadarrPublicUrl" label="Address for the &quot;Open in Radarr&quot; button, only if your browser needs a different one"></div>
-                <h2>Sonarr: TV series</h2>
-                <div class="inputContainer"><input is="emby-input" type="url" id="SonarrUrl" label="Sonarr (TV series) address" placeholder="http://192.168.1.10:8989"></div>
-                <div class="inputContainer"><input is="emby-input" type="password" id="SonarrApiKey" label="Sonarr (TV series) API key" autocomplete="off"></div>
-                <div class="inputContainer"><input is="emby-input" type="url" id="SonarrPublicUrl" label="Address for the &quot;Open in Sonarr&quot; button, only if your browser needs a different one"></div>
+                <h2>Radarr</h2>
+                <div class="inputContainer"><input is="emby-input" type="url" id="RadarrUrl" data-label="address" data-app="Radarr" placeholder="http://192.168.1.10:7878"></div>
+                <div class="inputContainer"><input is="emby-input" type="password" id="RadarrApiKey" data-label="apiKey" data-app="Radarr" autocomplete="off"></div>
+                <div class="inputContainer"><input is="emby-input" type="url" id="RadarrPublicUrl" data-label="publicUrl" data-app="Radarr"></div>
+                <h2>Sonarr</h2>
+                <div class="inputContainer"><input is="emby-input" type="url" id="SonarrUrl" data-label="address" data-app="Sonarr" placeholder="http://192.168.1.10:8989"></div>
+                <div class="inputContainer"><input is="emby-input" type="password" id="SonarrApiKey" data-label="apiKey" data-app="Sonarr" autocomplete="off"></div>
+                <div class="inputContainer"><input is="emby-input" type="url" id="SonarrPublicUrl" data-label="publicUrl" data-app="Sonarr"></div>
 
-                <h2>Home page</h2>
-                <div class="inputContainer"><input is="emby-input" type="number" id="GenreRows" min="0" max="30" label="Genre rows"></div>
-                <div class="inputContainer"><input is="emby-input" type="number" id="BecauseRows" min="0" max="8" label="&quot;Because you watched&quot; rows"></div>
-                <div class="inputContainer"><input is="emby-input" type="number" id="CardsPerRow" min="5" max="40" label="Titles per row"></div>
-                <div class="inputContainer"><input is="emby-input" type="text" id="HideGenres" label="Genres to hide, separated by commas"></div>
+                <h2 data-text="homePage"></h2>
+                <div class="inputContainer"><input is="emby-input" type="number" id="GenreRows" min="0" max="30" data-label="genreRows"></div>
+                <div class="inputContainer"><input is="emby-input" type="number" id="BecauseRows" min="0" max="8" data-label="becauseRows"></div>
+                <div class="inputContainer"><input is="emby-input" type="number" id="CardsPerRow" min="5" max="40" data-label="perRow"></div>
+                <div class="inputContainer"><input is="emby-input" type="text" id="HideGenres" data-label="hideGenres"></div>
 
-                <button is="emby-button" type="submit" class="raised button-submit block"><span>Save and test connections</span></button>
+                <button is="emby-button" type="submit" class="raised button-submit block"><span data-text="saveTest"></span></button>
             </form>
         </div>
     </div>
@@ -38,6 +38,14 @@
             const text = ['RadarrUrl', 'RadarrApiKey', 'RadarrPublicUrl', 'SonarrUrl', 'SonarrApiKey', 'SonarrPublicUrl', 'HideGenres'];
             const numbers = ['GenreRows', 'BecauseRows', 'CardsPerRow'];
             const field = name => page.querySelector('#' + name);
+
+            // The texts are in text.js, which Jellyfin's page has already loaded.
+            const HR = window.HomeRows, t = HR.texts('settings');
+            for (const e of page.querySelectorAll('[data-text]')) e.textContent = t(e.dataset.text);
+            for (const e of page.querySelectorAll('[data-label]')) {
+                const label = t(e.dataset.label, e.dataset.app);
+                if (typeof e.label === 'function') e.label(label); else e.setAttribute('label', label);
+            }
 
             page.addEventListener('pageshow', () => {
                 Dashboard.showLoadingMsg();
@@ -50,21 +58,19 @@
             async function test(service, name) {
                 try {
                     const r = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('/HomeRows/' + service + '/Test'), dataType: 'json' });
-                    if (r.source === 'none') return name + ': not set up here or in Jellyfin Enhanced';
-                    return name + ': connected to ' + r.address + ' (version ' + r.version + ')'
-                        + (r.source === 'enhanced' ? ', using the settings from Jellyfin Enhanced' : '')
-                        + (r.available > 1 ? '. It has ' + r.available + ' servers; the first one is used' : '');
+                    if (r.source === 'none') return t('notSetUp', name);
+                    return [t('connected', name, r.address, r.version), r.source === 'enhanced' && t('fromEnhanced'), r.available > 1 && t('manyServers', r.available)].filter(Boolean).join(', ');
                 } catch (e) {
-                    let message = 'could not connect';
-                    try { message = (await e.json()).error || message; } catch { /* no details sent */ }
+                    let message = t('noConnection');
+                    try { message = HR.message((await e.json()).error) || message; } catch { /* no details sent */ }
                     return name + ': ' + message;
                 }
             }
 
             async function testAll() {
                 const out = page.querySelector('#HomeRowsResult');
-                out.textContent = 'Testing connections...';
-                out.textContent = (await Promise.all([test('radarr', 'Radarr (movies)'), test('sonarr', 'Sonarr (TV series)')])).join('\n');
+                out.textContent = t('testing');
+                out.textContent = (await Promise.all([test('radarr', 'Radarr'), test('sonarr', 'Sonarr')])).join('\n');
             }
 
             page.querySelector('#HomeRowsForm').addEventListener('submit', async e => {
@@ -79,7 +85,7 @@
                     await testAll();
                     page.querySelector('#HomeRowsResult').scrollIntoView({ block: 'center' });
                 } catch {
-                    out.textContent = 'The settings could not be saved.';
+                    out.textContent = t('notSaved');
                 } finally {
                     Dashboard.hideLoadingMsg();
                 }

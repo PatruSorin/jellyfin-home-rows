@@ -13,6 +13,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
     private const string Admin = "RequiresElevation";
     private const string Service = "{service:regex(^(radarr|sonarr)$)}";
 
+    [HttpGet("text.js")]
     [HttpGet("app.js")]
     [HttpGet("requests.js")]
     [HttpGet("lists.js")]
@@ -123,7 +124,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
     {
         if (service == "sonarr" && season is null)
         {
-            throw new ArrException("Choose a season first.");
+            throw new ArrException("chooseSeason");
         }
 
         var path = service == "radarr" ? $"release?movieId={id}" : $"release?seriesId={id}&seasonNumber={season}";
@@ -175,7 +176,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
         var (path, name) = movies ? ("movie", "Radarr") : ("series", "Sonarr");
         if (!movies && request.TvdbId is not > 0)
         {
-            throw new ArrException("Seerr has no TVDB number for this show, so it has to be added in Sonarr itself.");
+            throw new ArrException("noTvdb");
         }
 
         var lookup = arr.GetAsync(service, movies ? $"movie/lookup/tmdb?tmdbId={request.TmdbId}" : $"series/lookup?term=tvdb:{request.TvdbId}", ct, 60);
@@ -185,7 +186,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
         await Task.WhenAll(lookup, profiles, folders, library).ConfigureAwait(false);
 
         var title = (lookup.Result as JsonArray)?.FirstOrDefault() as JsonObject ?? lookup.Result as JsonObject
-            ?? throw new ArrException($"{name} could not find this title.");
+            ?? throw new ArrException("noTitle", name);
         if (Number(title, "id") > 0)
         {
             return await SearchAsync(service, Number(title, "id"), null, ct).ConfigureAwait(false);
@@ -197,7 +198,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
         var folder = Choose(folders.Result, f => Trim(Text(f, "path")) == Trim(request.RootFolder), f => owned.Count(x => Text(x, "path").StartsWith(Trim(Text(f, "path")) + "/", StringComparison.Ordinal)));
         if (profile is null || folder is null)
         {
-            throw new ArrException($"{name} has no quality profile or root folder to add this title with.");
+            throw new ArrException("noProfile", name);
         }
 
         var item = (JsonObject)title.DeepClone();
@@ -266,7 +267,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
 
         if (movies ? Flag(title, "hasFile") : Number(title["statistics"], "episodeFileCount") > 0)
         {
-            throw new ArrException($"{name} has already downloaded this title, so it was left as it is. It can be removed in {name}.");
+            throw new ArrException("hasFile", name);
         }
 
         var id = Number(title, "id");
@@ -421,7 +422,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
         catch (ArrException e)
         {
             // One app being down must not hide the other one.
-            return new JsonObject { ["configured"] = true, ["error"] = e.Message, ["addLink"] = arr.Link(service, "add/new"), ["items"] = new JsonArray() };
+            return new JsonObject { ["configured"] = true, ["error"] = e.ToJson(), ["addLink"] = arr.Link(service, "add/new"), ["items"] = new JsonArray() };
         }
     }
 
@@ -463,7 +464,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
         }
         catch (ListException e)
         {
-            var result = Json(new JsonObject { ["error"] = e.Message });
+            var result = Json(new JsonObject { ["error"] = e.ToJson() });
             result.StatusCode = StatusCodes.Status400BadRequest;
             return result;
         }
@@ -477,7 +478,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
         }
         catch (ArrException e)
         {
-            var result = Json(new JsonObject { ["error"] = e.Message });
+            var result = Json(new JsonObject { ["error"] = e.ToJson() });
             result.StatusCode = StatusCodes.Status502BadGateway;
             return result;
         }

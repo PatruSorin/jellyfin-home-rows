@@ -63,7 +63,7 @@ public class ScriptInjector(ILogger<ScriptInjector> logger) : IStartupFilter
         {
             // Relative to /web/, so it also works behind a reverse proxy with a base path.
             var v = typeof(ScriptInjector).Assembly.ManifestModule.ModuleVersionId.ToString("N");
-            html = html.Insert(end, $"<link rel=\"stylesheet\" href=\"../HomeRows/style.css?v={v}\"><script defer src=\"../{Marker}?v={v}\"></script><script defer src=\"../HomeRows/requests.js?v={v}\"></script><script defer src=\"../HomeRows/lists.js?v={v}\"></script>");
+            html = html.Insert(end, $"<link rel=\"stylesheet\" href=\"../HomeRows/style.css?v={v}\"><script defer src=\"../HomeRows/text.js?v={v}\"></script><script defer src=\"../{Marker}?v={v}\"></script><script defer src=\"../HomeRows/requests.js?v={v}\"></script><script defer src=\"../HomeRows/lists.js?v={v}\"></script>");
         }
         else if (end < 0)
         {

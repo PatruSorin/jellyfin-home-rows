@@ -6,8 +6,13 @@ using MediaBrowser.Common.Plugins;
 
 namespace Jellyfin.Plugin.HomeRows;
 
-/// <summary>An error whose message is safe and useful to show to an administrator.</summary>
-public class ArrException(string message) : Exception(message);
+/// <summary>An error that is safe and useful to show. Its text is in Web/text.js under this key, so it appears in the reader's language.</summary>
+public class ShownException(string key, params string[] args) : Exception(string.Join(' ', args.Prepend(key)))
+{
+    public JsonObject ToJson() => new() { ["key"] = key, ["args"] = new JsonArray([.. args.Select(a => (JsonNode)a)]) };
+}
+
+public class ArrException(string key, params string[] args) : ShownException(key, args);
 
 /// <summary>Where an app is reached. Source is "own", "enhanced" (taken from Jellyfin Enhanced) or "none".</summary>
 public record ArrSettings(string Url, string Key, string PublicUrl, string Source, int Available);
@@ -60,12 +65,12 @@ public class ArrClient(IHttpClientFactory httpClientFactory, IPluginManager plug
         var (url, key) = (settings.Url, settings.Key);
         if (url.Length == 0 || key.Length == 0)
         {
-            throw new ArrException($"{name} needs both an address and an API key in the Home Rows settings.");
+            throw new ArrException("needsBoth", name);
         }
 
         if (!Uri.TryCreate(url + "/api/v3/" + path, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
         {
-            throw new ArrException($"The {name} address is not valid. It should look like http://192.168.1.10:7878");
+            throw new ArrException("badAddress", name);
         }
 
         using var request = new HttpRequestMessage(method, uri);
@@ -85,28 +90,28 @@ public class ArrClient(IHttpClientFactory httpClientFactory, IPluginManager plug
             var text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                throw new ArrException(response.StatusCode switch
+                throw response.StatusCode switch
                 {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => $"{name} refused the API key.",
-                    HttpStatusCode.NotFound => $"{name} could not find that item. It may have been removed.",
-                    >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest => $"{name} redirected the request. Check the address, including any URL base.",
-                    _ => $"{name} answered with an error ({(int)response.StatusCode}). {ErrorText(text)}".TrimEnd()
-                });
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new ArrException("refusedKey", name),
+                    HttpStatusCode.NotFound => new ArrException("itemGone", name),
+                    >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest => new ArrException("redirected", name),
+                    _ => new ArrException("answered", name, ((int)response.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture), ErrorText(text))
+                };
             }
 
             return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new ArrException($"{name} took too long to answer.");
+            throw new ArrException("tooSlow", name);
         }
         catch (HttpRequestException)
         {
-            throw new ArrException($"Could not connect to {name}. Check that it is running and that the address is right.");
+            throw new ArrException("noConnection", name);
         }
         catch (JsonException)
         {
-            throw new ArrException($"{name} did not send a valid answer. Check the address, including any URL base.");
+            throw new ArrException("badAnswer", name);
         }
     }
 
