@@ -1,4 +1,4 @@
-/* Home Rows: the Requests page (administrators only) and its navbar button. */
+/* Home Rows: the Requests page and its navbar button. Administrators see everything and can act; others see how their own requests are doing. */
 (function () {
     'use strict';
     const HR = window.HomeRows;
@@ -115,7 +115,7 @@
     }
 
     // ---------- Page ----------
-    let filter = 'all', items = [], timer = 0, view = null, sheet = null;
+    let boss = false, filter = 'all', items = [], timer = 0, view = null, sheet = null;
     const wide = window.matchMedia('(min-width: 1100px)');
     wide.addEventListener('change', () => { if (view) view.side.open = wide.matches; });
 
@@ -146,8 +146,16 @@
         return s;
     };
 
+    // What the status means, without advice that only an administrator can follow.
+    function explain(i) {
+        const key = boss ? i.state.d : i.state.group === 'problem' || i.state.d === 'dPaused' ? 'uProblem'
+            : { dApproval: 'uApproval', dNever: 'uMissing', dNotFound: 'uMissing' }[i.state.d] || i.state.d;
+        return t(key, appName(i.service));
+    }
+
     function facts(i) {
-        const list = [t(i.service === 'radarr' ? 'movie' : 'tv'), i.by ? t('by', i.by) : t('direct')];
+        const list = [t(i.service === 'radarr' ? 'movie' : 'tv')];
+        if (i.by || boss) list.push(i.by ? t('by', i.by) : t('direct'));
         if (i.missing) list.push(t('missingEps', i.missing));
         if (i.id) list.push(real(i.lastSearch) ? t('lastSearch', ago(i.lastSearch)) : t('never'));
         return list.join('  ·  ');
@@ -189,7 +197,7 @@
     }
 
     function rowFor(i) {
-        const row = el('div', 'hr-item'), open = button('hr-open');
+        const row = el('div', 'hr-item'), open = boss ? button('hr-open') : el('div', 'hr-open hr-plain');
         row.dataset.key = i.service + i.tmdbId;
         const main = el('span', 'hr-itemmain');
         const title = el('span', 'hr-itemtitle', i.title || '…');
@@ -200,7 +208,9 @@
             const left = running.time && running.time !== '00:00:00' ? '  ·  ' + t('left', running.time) : '';
             main.append(bar(running), el('span', 'hr-dim hr-small', percent(running) + '%' + left));
         }
+        if (!boss) main.append(el('span', 'hr-small', explain(i)));
         open.append(posterEl(i), main);
+        if (!boss) { row.append(open); return row; }
         open.onclick = () => openSheet(i, open);
 
         const side = el('div', 'hr-rowside'), actions = el('div', 'hr-rowactions'), out = el('p', 'hr-note');
@@ -251,13 +261,19 @@
         return c;
     }
 
+    const seerrRequests = () => call('GET', '/JellyfinEnhanced/jellyseerr/request?take=500').then(r => r.results || [], () => null);
+    // Seerr gives users only the requests they may see, and the server tells them only about the titles asked for.
+    async function loadMine() {
+        const requests = await seerrRequests(), ids = type => [...new Set((requests || []).filter(r => r.type === type && r.media && r.media.tmdbId).map(r => r.media.tmdbId))];
+        return [await call('POST', 'Requests/Mine', { movie: ids('movie'), tv: ids('tv') }), requests];
+    }
+
     async function load() {
         const mine = view;
         clearTimeout(timer);
         try {
-            const [data, requests, owned] = await Promise.all([
-                call('GET', 'Requests'),
-                call('GET', '/JellyfinEnhanced/jellyseerr/request?take=500').then(r => r.results || [], () => null),
+            const [[data, requests], owned] = await Promise.all([
+                boss ? Promise.all([call('GET', 'Requests'), seerrRequests()]) : loadMine(),
                 HR.library().then(l => l.byTmdb, () => null)
             ]);
             if (view !== mine || !mine) return;
@@ -265,10 +281,10 @@
             // What stops the page from working goes above the list, everything else to the side.
             const alerts = [], notices = [];
             let total = 0;
-            if (!data.radarr.configured && !data.sonarr.configured) alerts.push(card('Home Rows', [t('setup')]));
-            if (!requests) alerts.push(card('Seerr', [t('noSeerr')], 'orange'));
+            if (!data.radarr.configured && !data.sonarr.configured) alerts.push(card('Home Rows', [t(boss ? 'setup' : 'uSetup')]));
+            if (!requests) alerts.push(card('Seerr', [t(boss ? 'noSeerr' : 'uNoSeerr')], 'orange'));
             for (const s of ['radarr', 'sonarr']) {
-                if (data[s].error) alerts.push(card(appName(s), [HR.message(data[s].error)], 'red'));
+                if (data[s].error) alerts.push(card(appName(s), [boss ? HR.message(data[s].error) : t('uDown', appName(s))], 'red'));
                 const bad = (data[s].health || []).filter(h => h.type === 'error' || h.type === 'warning');
                 if (bad.length) notices.push(card(t('health', appName(s)), bad.map(h => h.message), 'orange'));
                 const lost = data[s].unmatched || [];
@@ -289,7 +305,8 @@
         }
     }
 
-    function open() {
+    async function open() {
+        boss = await HR.isAdmin();
         const refresh = button('hr-pill', t('refresh'));
         const note = el('p', 'hr-note', t('loading'));
         note.setAttribute('aria-live', 'polite');
@@ -306,7 +323,8 @@
         refresh.onclick = () => act(refresh, () => call('POST', 'Refresh'), () => { setTimeout(load, 2500); return t('done'); }, note);
         const tools = el('div', 'hr-tools');
         const right = el('div', 'hr-toolsend');
-        right.append(search, refresh);
+        right.append(search);
+        if (boss) right.append(refresh);
         tools.append(view.segments, right);
         const columns = el('div', 'hr-columns'), main = el('div', 'hr-main');
         main.append(view.alerts, note, view.list);
@@ -375,7 +393,7 @@
         const out = el('p', 'hr-note');
         out.setAttribute('aria-live', 'polite');
         const actions = el('div', 'hr-actions'), extra = el('div');
-        panel.append(head, el('p', 'hr-explain', t(i.state.d, appName(i.service))), actions, out, extra);
+        panel.append(head, el('p', 'hr-explain', explain(i)), actions, out, extra);
 
         const base = i.service + '/' + i.id;
         const later = message => { setTimeout(load, 4000); return message; };
@@ -485,8 +503,8 @@
         try {
             const search = document.querySelector('.MuiAppBar-root a[href*="/search"], .MuiToolbar-root a[href*="/search"]') || document.querySelector('.skinHeader .headerSearchButton');
             const current = document.getElementById('hr-navbutton');
-            const ok = search && await HR.isAdmin();
-            if (!ok) { if (current) current.remove(); return; }
+            const signedIn = api() && api().getCurrentUserId();
+            if (!search || !signedIn) { if (current) current.remove(); return; }
             if (current && current.parentNode === search.parentNode && current.title === t('title')) return;
             if (current) current.remove();
             const b = button(search.className.replace(/headerSearchButton|Mui-disabled|\bhide\b/g, ''));

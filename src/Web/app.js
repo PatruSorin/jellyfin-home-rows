@@ -1156,7 +1156,7 @@
 
     Object.assign(HR, { el, button, t, api, library: currentLibrary, seerr: seerrUrl, showPage, closePage, isAdmin, appLink, imageBase: CONFIG.imageBase,
         // for the page that edits the top lists
-        askLists, listsChanged(r) { keep('lists', r, who()); listsChanged(r); }, listName, loadRule, search, toSaved, findTitles, plain, gridCard: c => cardEl(c, GRID), gridEl, openPage, reason });
+        askLists, listsChanged(r) { keep('lists', r, who()); listsChanged(r); }, listName, loadRule, search, toSaved, findTitles, plain, gridCard: c => cardEl(c, GRID), gridEl, openPage, reason, cardsFor: titles => loadTitles(titles).then(r => r.cards) });
 
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
     // Another display language: everything is built again with the new words.

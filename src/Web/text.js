@@ -36,6 +36,10 @@
                 sGone: 'Seerr thinks it is on the server', sFailed: 'Download has a problem', sImport: 'Downloaded, but could not be added', sPaused: 'Paused in the download client',
                 sQueued: 'Queued', sImporting: 'Adding to library', sUnmonitored: 'Not monitored', sUnreleased: 'Not released yet', sNotFound: 'No suitable release found',
                 dApproval: 'Approve this request to start looking for it.',
+                // For users who are not administrators.
+                uApproval: 'An administrator has to approve this first.', uProblem: 'An administrator has to look at this.', uMissing: 'No download has been found yet.',
+                uSetup: 'Downloads cannot be shown yet. An administrator has to connect Radarr and Sonarr.', uNoSeerr: 'Your requests could not be loaded. Try again later.',
+                uDown: '{0} cannot be reached right now, so some of your requests may be missing here.',
                 dGone: 'Seerr closed this request as finished, but the title is not in {0} or in your library. Try again adds it to {0} directly and starts a search.',
                 dNotSent: 'Seerr approved this, but {0} does not have it. Try again adds it to {0} directly and starts a search. If this keeps happening, check the {0} settings in Seerr.',
                 dFailed: 'This download is stuck or failed. Try another release: this one is removed and blocked, and a new search starts.',
@@ -69,6 +73,8 @@
                 jsonHint: 'This is the file {0}. Changing it here checks it first. Titles need only a name and a year; the rest is looked up when you save.',
                 badJson: 'This is not valid JSON: {0}', missing: 'Not found and left out: {0}.',
                 newChat: 'New chat', useList: 'Use this list', thinking: 'Thinking… This can take up to a minute.', chatLabel: 'Your message',
+                askSearch: 'Ask AI: “{0}”', findTitle: 'Find with AI', findExample: 'For example: it was older, and in black and white',
+                findHint: 'Describe what you remember or what you feel like watching. Your messages are sent to {0}.',
                 chatExample: 'For example: 20 heist films, best first, nothing before 1990',
                 chatHint: 'Describe the list you want, then keep talking to change it. Your messages are sent to {0}.',
                 chatSave: '“Use this list” opens it in the editor; nothing is saved until you save it there.', showTitles: 'Show titles'
@@ -98,7 +104,7 @@
                 cannotWrite: 'Jellyfin could not write the file with the lists. Check the permissions of its configurations folder.', badJson: 'invalid JSON on line {0}.',
                 notArray: 'This has to be a JSON array of lists.', tooManyLists: 'There can be at most {0} lists.', noName: 'List {0} has no name.',
                 tooManyTitles: '“{0}” has more than {1} titles.', needsContent: '“{0}” needs either "titles" or a "rule".',
-                noAiKey: 'The AI chat is not set up. An administrator can add an API key in Dashboard > Plugins > Home Rows.', aiRefused: 'The AI declined this request. Try describing the list differently.',
+                noAiKey: 'The AI chat is not set up. An administrator can add an API key in Dashboard > Plugins > Home Rows.', aiRefused: 'The AI declined this request. Try describing it differently.',
                 aiNoAnswer: 'The AI did not give a usable answer. Try again, or ask for a shorter list.', aiTooLong: 'This conversation has become too long. Start a new chat.',
                 aiBusy: 'The AI is too busy, or the limit of the account is reached. Try again in a minute.', aiNoConnection: 'Jellyfin could not connect to the AI. Check the internet connection of the server.'
             }
@@ -126,6 +132,9 @@
                 sDeclined: 'Respins', sNotSent: 'Aprobat, dar lipsește din {0}', sGone: 'Seerr crede că e pe server', sFailed: 'Descărcarea are o problemă',
                 sImport: 'Descărcat, dar nu a putut fi adăugat', sPaused: 'În pauză în clientul de descărcare', sQueued: 'În coadă', sImporting: 'Se adaugă în bibliotecă',
                 sUnmonitored: 'Nemonitorizat', sUnreleased: 'Încă nelansat', sNotFound: 'Nicio versiune potrivită', dApproval: 'Aprobă solicitarea pentru a începe căutarea.',
+                uApproval: 'Un administrator trebuie să aprobe mai întâi solicitarea.', uProblem: 'Un administrator trebuie să verifice acest titlu.',
+                uMissing: 'Nu s-a găsit încă nicio descărcare.', uSetup: 'Descărcările nu pot fi afișate încă. Un administrator trebuie să conecteze Radarr și Sonarr.',
+                uNoSeerr: 'Solicitările tale nu au putut fi încărcate. Încearcă mai târziu.', uDown: '{0} nu poate fi contactat acum, așa că unele solicitări ar putea lipsi de aici.',
                 dGone: 'Seerr a închis solicitarea ca finalizată, dar titlul nu este nici în {0}, nici în biblioteca ta. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare.',
                 dNotSent: 'Seerr a aprobat titlul, dar {0} nu îl are. „Încearcă din nou” îl adaugă direct în {0} și pornește o căutare. Dacă se repetă, verifică setările {0} din Seerr.',
                 dFailed: 'Descărcarea e blocată sau a eșuat. Încearcă altă versiune: aceasta e ștearsă și blocată, apoi pornește o nouă căutare.',
@@ -159,6 +168,8 @@
                 jsonHint: 'Acesta este fișierul {0}. Modificările de aici sunt verificate întâi. Titlurile au nevoie doar de nume și an; restul se caută la salvare.',
                 badJson: 'Nu este JSON valid: {0}', missing: 'Negăsite și omise: {0}.',
                 newChat: 'Conversație nouă', useList: 'Folosește lista', thinking: 'Se gândește… Poate dura până la un minut.', chatLabel: 'Mesajul tău',
+                askSearch: 'Întreabă AI: „{0}”', findTitle: 'Găsește cu AI', findExample: 'De exemplu: era mai vechi și alb-negru',
+                findHint: 'Descrie ce îți amintești sau ce ai chef să vezi. Mesajele tale sunt trimise la {0}.',
                 chatExample: 'De exemplu: 20 de filme cu jafuri, cele mai bune primele, nimic dinainte de 1990',
                 chatHint: 'Descrie lista dorită, apoi continuă conversația pentru a o schimba. Mesajele tale sunt trimise la {0}.',
                 chatSave: '„Folosește lista” o deschide în editor; nimic nu se salvează până nu salvezi acolo.', showTitles: 'Arată titlurile'
@@ -188,7 +199,7 @@
                 cannotWrite: 'Jellyfin nu a putut scrie fișierul cu liste. Verifică permisiunile folderului de configurări.', badJson: 'JSON nevalid pe linia {0}.',
                 notArray: 'Trebuie să fie un șir JSON de liste.', tooManyLists: 'Pot fi cel mult {0} liste.', noName: 'Lista {0} nu are nume.',
                 tooManyTitles: '„{0}” are mai mult de {1} titluri.', needsContent: '„{0}” are nevoie fie de „titles”, fie de „rule”.',
-                noAiKey: 'Chatul AI nu este configurat. Un administrator poate adăuga o cheie API în Panou de control > Pluginuri > Home Rows.', aiRefused: 'AI-ul a refuzat cererea. Încearcă să descrii lista altfel.',
+                noAiKey: 'Chatul AI nu este configurat. Un administrator poate adăuga o cheie API în Panou de control > Pluginuri > Home Rows.', aiRefused: 'AI-ul a refuzat cererea. Încearcă să o formulezi altfel.',
                 aiNoAnswer: 'AI-ul nu a dat un răspuns utilizabil. Încearcă din nou sau cere o listă mai scurtă.', aiTooLong: 'Conversația a devenit prea lungă. Începe una nouă.',
                 aiBusy: 'AI-ul este prea solicitat sau s-a atins limita contului. Încearcă din nou peste un minut.', aiNoConnection: 'Jellyfin nu s-a putut conecta la AI. Verifică conexiunea la internet a serverului.'
             }

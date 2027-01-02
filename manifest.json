@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.9.3.0",
+        "changelog": "The Requests page is now there for all users. They see how their own requests are doing; only administrators can change anything. The search page can pass a question on to the AI chat, to find a movie by talking about it.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.9.3.0.zip",
+        "checksum": "5a8cbebd451b52d3fb33484af269f899",
+        "timestamp": "2027-01-02T13:55:36Z"
+      },
+      {
         "version": "1.9.2.0",
         "changelog": "Top lists, and the titles in them, can be put in order by dragging. Every list gets a picture from one of its titles, also when it was written by hand. The settings are now also in the left menu of the dashboard.",
         "targetAbi": "12.0.0.0",

@@ -11,6 +11,8 @@ namespace Jellyfin.Plugin.HomeRows;
 public class HomeRowsController(ArrClient arr, ListStore store, AiChat chat) : ControllerBase
 {
     private const string Admin = "RequiresElevation";
+    private static readonly Dictionary<string, (long At, Task<string> Answer)> _shared = [];
+
     private const string Service = "{service:regex(^(radarr|sonarr)$)}";
 
     [HttpGet("text.js")]
@@ -77,12 +79,12 @@ public class HomeRowsController(ArrClient arr, ListStore store, AiChat chat) : C
         return new JsonObject { ["configured"] = AiChat.IsConfigured, ["service"] = AiChat.Service };
     });
 
-    /// <summary>The AI's answer to a conversation about a list, for any signed-in user. Saving a top list stays with administrators.</summary>
+    /// <summary>The AI's answer to a conversation about a list, or with "find" about what to watch, for any signed-in user. Saving a top list stays with administrators.</summary>
     [HttpPost("Chat")]
     [Authorize]
     [RequestSizeLimit(400_000)]
     public Task<ActionResult> Chat([FromBody] JsonObject request, CancellationToken ct)
-        => Run(() => chat.AnswerAsync(request["messages"] as JsonArray, ct));
+        => Run(() => chat.AnswerAsync(request["messages"] as JsonArray, Flag(request, "find"), ct));
 
     [HttpGet("Requests")]
     [Authorize(Policy = Admin)]
@@ -90,6 +92,16 @@ public class HomeRowsController(ArrClient arr, ListStore store, AiChat chat) : C
     {
         var both = await Task.WhenAll(LoadAsync("radarr", ct), LoadAsync("sonarr", ct)).ConfigureAwait(false);
         return Json(new JsonObject { ["radarr"] = both[0], ["sonarr"] = both[1] });
+    }
+
+    /// <summary>How the asked titles are doing, for any signed-in user. Without addresses, file names, messages of the apps or a list of other titles.</summary>
+    [HttpPost("Requests/Mine")]
+    [Authorize]
+    [RequestSizeLimit(100_000)]
+    public async Task<ActionResult> Mine([FromBody] MineRequest request)
+    {
+        var both = await Task.WhenAll(SharedAsync("radarr"), SharedAsync("sonarr")).ConfigureAwait(false);
+        return Json(new JsonObject { ["radarr"] = ForUser(both[0], request.Movie), ["sonarr"] = ForUser(both[1], request.Tv) });
     }
 
     /// <summary>The Radarr and Sonarr page of every title they know, by TMDB id.</summary>
@@ -369,6 +381,52 @@ public class HomeRowsController(ArrClient arr, ListStore store, AiChat chat) : C
         return (links, complete);
     }
 
+    // Many users can have the page open, so they share one answer for a few seconds. Kept as text, because every user gets a different part of it.
+    private async Task<JsonNode> SharedAsync(string service)
+    {
+        Task<string> answer;
+        lock (_shared)
+        {
+            if (!_shared.TryGetValue(service, out var last) || Environment.TickCount64 - last.At > 10_000)
+            {
+                // Not tied to the first user's connection: others may be waiting for it too.
+                last = (Environment.TickCount64, LoadTextAsync(service));
+                _shared[service] = last;
+            }
+
+            answer = last.Answer;
+        }
+
+        return JsonNode.Parse(await answer.ConfigureAwait(false))!;
+    }
+
+    private async Task<string> LoadTextAsync(string service) => (await LoadAsync(service, CancellationToken.None).ConfigureAwait(false)).ToJsonString();
+
+    // Names what is passed on, so that anything added for administrators later stays with them.
+    private static JsonObject ForUser(JsonNode all, int[]? asked)
+    {
+        var ids = (asked ?? []).ToHashSet();
+        var result = new JsonObject
+        {
+            ["configured"] = Flag(all, "configured"),
+            ["known"] = new JsonArray([.. (all["known"] as JsonArray ?? []).Select(k => (int)k!).Where(ids.Contains).Select(k => (JsonNode)k)]),
+            ["items"] = new JsonArray([.. (all["items"] as JsonArray ?? []).OfType<JsonObject>().Where(i => ids.Contains(Number(i, "tmdbId"))).Select(i =>
+            {
+                var item = Pick(i, "service", "id", "tmdbId", "title", "year", "poster", "monitored", "hasFile", "released", "added", "lastSearch", "missing", "seasons");
+                item["downloads"] = new JsonArray([.. (i["downloads"] as JsonArray ?? []).Select(d => Pick(d, "id", "episode", "season", "status", "state", "health", "size", "left", "time"))]);
+                return item;
+            })])
+        };
+        if (all["error"] is not null)
+        {
+            result["error"] = true;
+        }
+
+        return result;
+    }
+
+    private static JsonObject Pick(JsonNode? from, params string[] names) => new(names.Select(n => KeyValuePair.Create(n, Copy(from, n))));
+
     private async Task<JsonObject> LoadAsync(string service, CancellationToken ct)
     {
         if (!arr.IsConfigured(service))
@@ -504,6 +562,8 @@ public class HomeRowsController(ArrClient arr, ListStore store, AiChat chat) : C
             return result;
         }
     }
+
+    public record MineRequest(int[]? Movie, int[]? Tv);
 
     public record GrabRequest(string Guid, int IndexerId);
 

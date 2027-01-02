@@ -40,6 +40,21 @@ public class AiChat(IHttpClientFactory httpClientFactory, ILogger<AiChat> logger
         - A note in square brackets at the end of a message comes from the server and names titles it could not find. Correct or replace those if you change the list.
         """;
 
+    private const string FindInstructions = """
+        You help people on a home media server find a movie or series to watch, by talking with them. It starts with what they typed in the search box: a question, a wish, or what they remember of a story, a scene or an actor.
+
+        Every answer has a short "reply" in the language the person writes in, and the titles you mean.
+        - When they look for one particular title, give the one you think it is, and up to 5 others only if they could be it too, the most likely first. Say in "reply" what fits, and when you are not sure, say so and ask for the detail that would settle it.
+        - When they want something to watch, give about 6 titles that suit it, the best match first, and never more than 20. Say in "reply" in a sentence or two why these.
+        - Keep to what they said earlier, and do not offer again what they turned down or said it is not.
+        - When you can only guess blindly, ask one short question and leave "titles" empty. Also leave it empty when they ask something that needs no new titles.
+        - "title" is the English title used on TMDB, or the original title when there is no English one, without the year. "year" is the year of first release. The titles are looked up by name and year, so give only ones that exist; never invent one.
+        - Do not give away endings or twists, unless that is what they describe.
+        - "name" is always empty and "ranked" always false.
+        - A note in square brackets at the end of a message comes from the server and names titles it could not find.
+        - You do not know what is on the server; the page shows that with each title.
+        """;
+
     private static readonly Dictionary<string, JsonElement> _schema = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("""
         {
           "type": "object",
@@ -84,11 +99,14 @@ public class AiChat(IHttpClientFactory httpClientFactory, ILogger<AiChat> logger
         ct);
 
     /// <summary>Answers the last message: { reply, name, ranked, titles }.</summary>
-    public async Task<JsonNode> AnswerAsync(JsonArray? conversation, CancellationToken ct)
+    /// <param name="conversation">All messages so far, each { role, text }.</param>
+    /// <param name="find">Whether it is about finding something to watch, instead of making a list.</param>
+    /// <param name="ct">Stops waiting.</param>
+    public async Task<JsonNode> AnswerAsync(JsonArray? conversation, bool find, CancellationToken ct)
     {
         var messages = Messages(conversation);
-        var system = Instructions + "\n\nToday is " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".";
-        var (text, reason) = await Limited(token => UsesClaude ? ClaudeAsync(system, messages, token) : GroqAsync(system, messages, token), 180, ct).ConfigureAwait(false);
+        var system = (find ? FindInstructions : Instructions) + "\n\nToday is " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".";
+        var (text, reason) = await Limited(token => UsesClaude ? ClaudeAsync(system, messages, token) : GroqAsync(system, messages, find, token), 180, ct).ConfigureAwait(false);
         if (reason == "refusal")
         {
             throw new AiException("aiRefused");
@@ -159,15 +177,16 @@ public class AiChat(IHttpClientFactory httpClientFactory, ILogger<AiChat> logger
     }
 
     // ---------- Groq ----------
-    private async Task<(string? Text, string? Reason)> GroqAsync(string system, List<Message> messages, CancellationToken ct)
+    private async Task<(string? Text, string? Reason)> GroqAsync(string system, List<Message> messages, bool find, CancellationToken ct)
     {
         // The free plan allows few tokens per minute and counts the room asked for the answer too, so old lists are left out:
-        // only the last one matters. If that is not enough, the oldest messages go.
-        var sent = messages.Select((m, i) => m.Mine && i < messages.Count - 2 ? m with { Text = Text(Parse(m.Text), "reply") is { Length: > 0 } reply ? reply : "..." } : m).ToList();
+        // only the last one matters. When finding a title the lists are short, and show what was already turned down.
+        // If that is not enough, the oldest messages go, but what someone is looking for stays as long as possible.
+        var sent = messages.Select((m, i) => !find && m.Mine && i < messages.Count - 2 ? m with { Text = Text(Parse(m.Text), "reply") is { Length: > 0 } reply ? reply : "..." } : m).ToList();
         int Tokens() => (system.Length + sent.Sum(m => m.Text.Length)) / 3;
         while (sent.Count > 1 && Tokens() > GroqTokens / 2)
         {
-            sent.RemoveRange(0, 2);
+            sent.RemoveRange(find && sent.Count > 3 ? 2 : 0, 2);
         }
 
         var room = GroqTokens - Tokens();

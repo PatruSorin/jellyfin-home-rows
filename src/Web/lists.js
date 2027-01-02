@@ -1,4 +1,4 @@
-/* Home Rows: the page where administrators add, edit, reorder and delete the top lists, and the AI chat for everyone. */
+/* Home Rows: the page where administrators add, edit, reorder and delete the top lists, and the AI chat for everyone, which also helps to find a title from the search page. */
 (function () {
     'use strict';
     const HR = window.HomeRows;
@@ -398,9 +398,11 @@
         return [columns];
     }
 
-    // ---------- Making a list by chatting with an AI ----------
+    // ---------- Chatting with an AI, to make a list or to find a title ----------
     // The conversation stays until the page is reloaded. The server keeps nothing, so all of it goes along each time.
-    const newChat = () => ({ who: api().getCurrentUserId(), turns: [], text: '', note: '', busy: false });
+    // Both kinds have their own conversation; chat is the one on the page.
+    const chats = {};
+    const newChat = (find, question) => chats[find ? 'find' : 'list'] = { who: api().getCurrentUserId(), find, question, turns: [], text: question || '', note: '', busy: false };
     let chat = null, redraw = () => { /* no chat on the page */ };
 
     async function ask(mine) {
@@ -416,7 +418,7 @@
         try {
             const a = await send({
                 type: 'POST', url: api().getUrl('/HomeRows/Chat'), contentType: 'application/json',
-                data: JSON.stringify({ messages: mine.turns.map(x => ({ role: x.mine ? 'user' : 'assistant', text: x.sent })) })
+                data: JSON.stringify({ find: mine.find, messages: mine.turns.map(x => ({ role: x.mine ? 'user' : 'assistant', text: x.sent })) })
             });
             // Only titles that exist are shown; the lookup also brings their posters.
             const r = a.titles.length ? await HR.findTitles(a.titles, (n, all) => show(t('looking', n + '/' + all))).catch(() => { throw new Error(t('failed')); }) : { titles: [], missing: [] };
@@ -433,27 +435,40 @@
         }
     }
 
-    async function chatPage() {
-        const boss = await HR.isAdmin();
-        if (!chat || chat.who !== api().getCurrentUserId()) chat = newChat();   // nobody sees what another user wrote
+    // question: what was typed in the search box. Asking the same again leads back to its conversation.
+    async function chatPage(find = false, question = '') {
+        const boss = !find && await HR.isAdmin(), old = chats[find ? 'find' : 'list'];
+        const same = old && old.who === api().getCurrentUserId() && (!question || (old.question === question && (old.busy || old.turns.length)));   // nobody sees what another user wrote
+        chat = same ? old : newChat(find, question);
         const thread = el('div', 'hr-chat'), note = noteEl(), form = el('form', 'hr-chatform'), area = el('textarea', 'hr-input');
         const go = el('button', 'hr-pill hr-primary', t('send')), fresh = button('hr-pill', t('newChat')), back = button('hr-pill', t('back')), tools = el('div', 'hr-tools hr-start');
         thread.setAttribute('role', 'log');
         go.type = 'submit';
-        area.rows = 2; area.maxLength = 4000; area.placeholder = t('chatExample'); area.setAttribute('aria-label', t('chatLabel'));
+        area.rows = 2; area.maxLength = 4000; area.placeholder = t(find ? 'findExample' : 'chatExample'); area.setAttribute('aria-label', t('chatLabel'));
         area.oninput = () => { chat.text = area.value; };
         area.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(chat); } };
         form.onsubmit = e => { e.preventDefault(); ask(chat); area.focus(); };
         back.hidden = !boss;
         back.onclick = () => manager();
         let hint = '';
-        send({ type: 'GET', url: api().getUrl('/HomeRows/Settings') }).then(s => { hint = s.ai ? t('chatHint', s.ai) + (boss ? ' ' + t('chatSave') : '') : HR.message({ key: 'noAiKey' }); draw(); }, () => { /* sending will tell */ });
-        fresh.onclick = () => { chat = newChat(); draw(); area.focus(); };
+        send({ type: 'GET', url: api().getUrl('/HomeRows/Settings') }).then(s => { hint = s.ai ? t(find ? 'findHint' : 'chatHint', s.ai) + (boss ? ' ' + t('chatSave') : '') : HR.message({ key: 'noAiKey' }); draw(); }, () => { /* sending will tell */ });
+        fresh.onclick = () => { chat = newChat(find); draw(); area.focus(); };
 
+        // The last question goes to the top, with its answer below it.
+        const toLast = () => { const all = thread.querySelectorAll('.hr-mine'); if (all.length) all[all.length - 1].scrollIntoView(); };
         const bubble = x => {
             const box = el('div', 'hr-turn' + (x.mine ? ' hr-mine' : ''));
             if (x.text) box.append(el('p', 'hr-bubble', x.text));
             if (x.mine || !(x.titles.length || x.missing.length)) return box;
+            if (find) {
+                // Jellyfin's own cards: to play what is on the server and request what is not.
+                const grid = HR.gridEl();
+                grid.classList.add('hr-found');
+                if (x.titles.length) HR.cardsFor(x.titles).then(cards => { grid.append(...cards.map(HR.gridCard)); if (thread.lastChild === box) toLast(); }, e => { console.warn('[Home Rows] cards', e); box.append(el('p', 'hr-note hr-error', t('failed'))); });
+                if (x.titles.length) box.append(grid);
+                if (x.missing.length) box.append(el('p', 'hr-note', t('missing', x.missing.map(written).join(', '))));
+                return box;
+            }
             const list = el('div', 'hr-list hr-chatlist');
             list.append(...x.titles.map((y, i) => {
                 const row = el('div', 'hr-item hr-compact'), main = el('span', 'hr-itemmain');
@@ -484,16 +499,50 @@
             go.disabled = chat.busy;
             fresh.hidden = !chat.turns.length;
             say(note, chat.note || (chat.turns.length ? '' : hint), chat.bad);
-            // The last question goes to the top, with its answer below it.
-            if (added.length) [...thread.querySelectorAll('.hr-mine')].pop().scrollIntoView();
+            if (added.length) toLast();
         };
         redraw = draw;
         tools.append(back, fresh);
         form.append(area, go);
-        HR.showPage(t('ai'), [tools, thread, note, form]);
+        HR.showPage(t(find ? 'findTitle' : 'ai'), [tools, thread, note, form]);
         draw();
         area.focus();
+        if (!same && question) ask(chat);
     }
+
+    // ---------- The way to the chat from the search page ----------
+    // Under the search box; Jellyfin's results and those of Jellyfin Enhanced stay as they are.
+    let aiFor = '', aiOn = null, queued = false;
+    function hasAi() {
+        const id = api() && api().getCurrentUserId();
+        if (!id) return Promise.resolve(false);
+        if (aiFor !== id) {
+            aiFor = id;
+            aiOn = send({ type: 'GET', url: api().getUrl('/HomeRows/Settings') }).then(s => !!s.ai, () => { aiFor = ''; return false; });
+        }
+        return aiOn;
+    }
+    async function offer() {
+        const fields = document.querySelector('#searchPage:not(.hide) .searchFields'), input = fields && fields.querySelector('#searchTextInput');
+        if (!input || !HR.ready(offer) || !await hasAi() || !fields.isConnected) return;
+        const text = input.value.trim().slice(0, 1000);
+        let b = fields.querySelector('.hr-asksearch');
+        if (!b) {
+            b = button('hr-asksearch');
+            const icon = el('span', 'material-icons auto_awesome');
+            icon.setAttribute('aria-hidden', 'true');
+            b.append(icon, el('span'));
+            b.onclick = () => chatPage(true, input.value.trim().slice(0, 1000));
+            fields.append(b);
+        }
+        const label = t('askSearch', text);
+        if (b.lastChild.textContent !== label) b.lastChild.textContent = label;
+        b.hidden = text.length < 2;
+    }
+    const offerSoon = () => { if (!queued) { queued = true; setTimeout(() => { queued = false; offer(); }, 150); } };
+    new MutationObserver(offerSoon).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('input', e => { if (e.target.id === 'searchTextInput') offerSoon(); }, true);
+    offerSoon();
 
     // ---------- Everything as JSON ----------
     function asJson() {
@@ -529,7 +578,7 @@
         HR.showPage(t('json'), [tools, el('p', 'hr-note', t('jsonHint', state.file)), area]);
     }
 
-    HR.askAi = chatPage;
+    HR.askAi = () => chatPage();
     HR.editLists = async () => {
         if (!await HR.isAdmin()) return;
         if (!draft || JSON.stringify(result()) === draft.start) return manager();
