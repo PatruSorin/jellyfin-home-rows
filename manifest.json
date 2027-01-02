@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.9.2.0",
+        "changelog": "Top lists, and the titles in them, can be put in order by dragging. Every list gets a picture from one of its titles, also when it was written by hand. The settings are now also in the left menu of the dashboard.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.9.2.0.zip",
+        "checksum": "7577f634d32973a6c7dfe6864a884001",
+        "timestamp": "2027-01-02T13:18:46Z"
+      },
+      {
         "version": "1.9.1.0",
         "changelog": "The Recently added row now shows series as well as movies. A series moves to the front when a new episode is added.",
         "targetAbi": "12.0.0.0",

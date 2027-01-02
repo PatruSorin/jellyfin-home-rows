@@ -24,6 +24,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public IEnumerable<PluginPageInfo> GetPages() =>
     [
-        new PluginPageInfo { Name = Name, EmbeddedResourcePath = "config.html" }
+        new PluginPageInfo { Name = Name, EmbeddedResourcePath = "config.html", DisplayName = Name, EnableInMainMenu = true, MenuIcon = "view_list" }
     ];
 }

@@ -178,6 +178,13 @@ textarea.hr-input { display: block; padding: 10px 12px; line-height: 21px; resiz
 .hr-paste .hr-pill { margin-top: 10px; }
 @media (min-width: 1000px) { .hr-two { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
 
+/* Rows that can be dragged to another place. */
+.hr-sortable > .hr-item { user-select: none; -webkit-user-select: none; }
+.hr-grip { flex: none; padding: 10px 0 10px 10px; color: var(--hr-dim); font-size: 22px; cursor: grab; touch-action: none; }
+.hr-compact .hr-grip { margin: 0 -6px 0 -6px; padding-left: 0; }
+.hr-sortable > .hr-dragged { z-index: 2; border-radius: 10px; background: var(--hr-surface-2); box-shadow: 0 6px 24px rgba(0, 0, 0, .6); }
+.hr-page:has(.hr-dragged) * { cursor: grabbing !important; }
+
 /* The chat that makes a top list. The box for messages reaches into the 5em that a page has at its end. */
 .hr-chat { display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
 .hr-turn { align-self: stretch; scroll-margin-top: calc(var(--hr-top, 0px) + 16px); }
@@ -208,6 +215,7 @@ textarea.hr-input { display: block; padding: 10px 12px; line-height: 21px; resiz
     .hr-chip { flex: none; }
     .hr-item { flex-wrap: wrap; }
     .hr-page .hr-open { flex-basis: 100%; }
+    .hr-page .hr-grip + .hr-open { flex-basis: calc(100% - 40px); }
     .hr-rowside { max-width: none; padding: 0 16px 12px 82px; }
     .hr-rowside.hr-rowactions { padding-left: 16px; }
     .hr-compact { flex-wrap: nowrap; }

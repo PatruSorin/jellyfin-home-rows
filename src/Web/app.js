@@ -668,6 +668,15 @@
     }
 
     // Puts a picture from each list behind the colour of its tile, a different one for every tile.
+    async function tilePictures(l) {
+        let all = l.titles ? l.titles.map(x => [x.backdrop, x.poster]) : clean(await seerr(rulePath(l.rule) + 1).catch(() => [])).map(x => [x.backdropPath, x.posterPath]);
+        // Titles written by hand in the file come without pictures, so the first ones are looked up.
+        if (l.titles && !all.some(([wide]) => wide)) {
+            const found = await findTitles(l.titles.slice(0, 5).map(x => x.tmdb ? { tmdb: x.tmdb, type: x.type } : x)).catch(() => ({ titles: [] }));
+            all = found.titles.map(x => [x.backdrop, x.poster]).concat(all);
+        }
+        return { wide: all.map(x => x[0]).filter(Boolean), posters: all.map(x => x[1]).filter(Boolean) };
+    }
     const tileKey = l => JSON.stringify(l.rule || l.titles.slice(0, 8).map(x => x.tmdb || x.title));
     async function tileImages(lists, tiles) {
         const me = who(), old = await recall('tiles'), known = (old && old.value) || {}, found = {}, used = new Set();
@@ -685,8 +694,9 @@
         const work = async () => {
             for (let next = todo.shift(); next; next = todo.shift()) {
                 const [l, i] = next, key = tileKey(l), had = found[key];
-                const paths = l.titles ? l.titles.map(x => x.backdrop) : clean(await seerr(rulePath(l.rule) + 1).catch(() => [])).map(x => x.backdropPath);
-                const path = paths.find(p => p && (p === had || !used.has(p)));
+                const { wide, posters } = await tilePictures(l);
+                // One that no other tile has; otherwise a shared one or a poster is still better than none.
+                const path = wide.find(p => p === had || !used.has(p)) || had || wide[0] || posters[0];
                 if (!path || path === had) continue;   // otherwise the plain colour, or the picture from before, stays
                 used.add(path);
                 found[key] = path;

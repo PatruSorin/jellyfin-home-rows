@@ -55,7 +55,7 @@
                 fileRenamed: 'File renamed'
             },
             lists: {
-                title: 'Edit top lists', add: 'New list', json: 'Edit as JSON', reset: 'Standard lists', resetSure: 'Replace all lists?', up: 'Move up', down: 'Move down',
+                title: 'Edit top lists', add: 'New list', json: 'Edit as JSON', reset: 'Standard lists', resetSure: 'Replace all lists?', up: 'Move up', down: 'Move down', drag: 'Drag to move',
                 none: 'There are no lists. The Top lists row is hidden until you add one.', saved: 'Saved.', saving: 'Saving…',
                 broken: 'The JSON file on the server has a mistake, so the standard lists are shown. Saving here replaces the file; a copy is kept. The mistake: {0}',
                 nameNeeded: 'Give the list a name first.', auto: 'Automatic', chosen: 'Chosen titles', discard: 'Discard changes?', numbered: 'Number the titles 1, 2, 3…',
@@ -144,7 +144,7 @@
                 downloadIgnored: 'Descărcare ignorată', imported: 'Adăugat în bibliotecă', fileDeleted: 'Fișier șters', fileRenamed: 'Fișier redenumit'
             },
             lists: {
-                title: 'Editează topurile', add: 'Listă nouă', json: 'Editează ca JSON', reset: 'Listele standard', resetSure: 'Înlocuiești toate listele?', up: 'Mută în sus',
+                title: 'Editează topurile', add: 'Listă nouă', json: 'Editează ca JSON', reset: 'Listele standard', resetSure: 'Înlocuiești toate listele?', up: 'Mută în sus', drag: 'Trage pentru a muta',
                 down: 'Mută în jos', none: 'Nu există liste. Rândul Topuri rămâne ascuns până adaugi una.', saved: 'Salvat.', saving: 'Se salvează…',
                 broken: 'Fișierul JSON de pe server are o greșeală, așa că se afișează listele standard. Salvarea de aici înlocuiește fișierul; se păstrează o copie. Greșeala: {0}',
                 nameNeeded: 'Dă-i mai întâi un nume listei.', auto: 'Automat', chosen: 'Titluri alese', discard: 'Renunți la modificări?', numbered: 'Numerotează titlurile 1, 2, 3…',

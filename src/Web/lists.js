@@ -76,6 +76,70 @@
     };
     const move = (list, from, to) => { const copy = list.slice(); copy.splice(to, 0, ...copy.splice(from, 1)); return copy; };
 
+    // The handle at the start of a row. For the keyboard there are the arrow buttons.
+    const grip = () => { const g = el('span', 'material-icons hr-grip drag_indicator'); g.title = t('drag'); g.setAttribute('aria-hidden', 'true'); return g; };
+    // Lets the rows of a list be dragged: with a mouse anywhere on the row, by touch on its handle, so that swiping still scrolls.
+    function sortable(list, moved) {
+        list.classList.add('hr-sortable');
+        list.ondragstart = e => e.preventDefault();   // the browser's own dragging of pictures
+        list.onpointerdown = e => {
+            const row = e.target.closest('.hr-item'), held = e.target.closest('.hr-grip');
+            if (!row || e.button || !e.isPrimary || (!held && (e.pointerType !== 'mouse' || e.target.closest('.hr-rowactions')))) return;
+            const page = row.closest('.hr-page'), from = [...list.children].indexOf(row), id = e.pointerId, startY = e.clientY, start = row.offsetTop - startY - page.scrollTop;
+            let y = startY, on = false, frame = 0;
+            // The others make way and the row itself stays in the page, otherwise the browser would let go of it.
+            const place = () => {
+                const first = list.firstElementChild.offsetTop, last = list.lastElementChild;
+                const top = Math.min(Math.max(start + y + page.scrollTop, first), last.offsetTop + last.offsetHeight - row.offsetHeight);
+                for (let n = row.nextElementSibling; n && top + row.offsetHeight > n.offsetTop + n.offsetHeight / 2; n = row.nextElementSibling) row.before(n);
+                for (let p = row.previousElementSibling; p && top < p.offsetTop + p.offsetHeight / 2; p = row.previousElementSibling) row.after(p);
+                row.style.transform = 'translateY(' + (top - row.offsetTop) + 'px)';
+            };
+            const step = () => {
+                if (!row.isConnected) return end();
+                const above = (parseFloat(page.style.paddingTop) || 0) + 110 - y, below = y - window.innerHeight + 70;   // near an edge the page scrolls along
+                if (above > 0) page.scrollTop -= Math.min(above / 5, 18); else if (below > 0) page.scrollTop += Math.min(below / 5, 18);
+                place();
+                frame = requestAnimationFrame(step);
+            };
+            const move = k => {
+                if (k.pointerId !== id) return;
+                y = k.clientY;
+                if (on || (!held && Math.abs(y - startY) < 6)) return;
+                on = true;
+                row.classList.add('hr-dragged');
+                step();
+            };
+            const end = k => {
+                if (k && k.pointerId !== undefined && k.pointerId !== id) return;
+                cancelAnimationFrame(frame);
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', end);
+                window.removeEventListener('pointercancel', end);
+                window.removeEventListener('keydown', key, true);
+                if (!on) return;
+                on = false;
+                if (row.isConnected && k && k.type === 'pointerup') place();
+                row.classList.remove('hr-dragged');
+                row.style.transform = '';
+                // Letting go is not a click on the row.
+                const no = c => { c.stopPropagation(); c.preventDefault(); };
+                window.addEventListener('click', no, true);
+                setTimeout(() => window.removeEventListener('click', no, true));
+                if (!row.isConnected) return;
+                const to = [...list.children].indexOf(row);
+                if (k && k.type === 'pointerup') { if (to !== from) moved(from, to); return; }
+                row.remove();   // given up: back to where it was
+                list.insertBefore(row, list.children[from] || null);
+            };
+            const key = k => { if (on && k.key === 'Escape') { k.stopPropagation(); k.preventDefault(); end(k); } };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', end);
+            window.addEventListener('pointercancel', end);
+            window.addEventListener('keydown', key, true);
+        };
+    }
+
     function describe(l) {
         if (l.titles) return t('titleKind', l.titles.length);
         const r = l.rule;
@@ -123,12 +187,13 @@
                 edit.onclick = () => editor(i);
                 confirmed(remove, t('delete') + '?', () => change(lists.filter((_, n) => n !== i)));
                 side.append(up, down, edit, remove);
-                row.append(text, side);
+                row.append(grip(), text, side);
                 return row;
             }));
             if (!lists.length) list.append(el('p', 'hr-line hr-dim', t('none')));
             if (focus) { const b = list.children[focus[0]].querySelectorAll('.hr-icon'); (b[focus[1]].disabled ? b[1 - focus[1]] : b[focus[1]]).focus(); }
         };
+        sortable(list, (from, to) => change(move(lists, from, to)));
         draw();
     }
 
@@ -270,7 +335,9 @@
                 const up = iconButton('arrow_upward', t('up') + ': ' + x.title, () => { mine.titles = move(mine.titles, i, i - 1); drawList([i - 1, 0]); });
                 const down = iconButton('arrow_downward', t('down') + ': ' + x.title, () => { mine.titles = move(mine.titles, i, i + 1); drawList([i + 1, 1]); });
                 up.disabled = !i; down.disabled = i === mine.titles.length - 1;
-                return line(x, up, down, iconButton('close', t('delete') + ': ' + x.title, () => { mine.titles = mine.titles.filter((_, n) => n !== i); drawList([Math.min(i, mine.titles.length - 1), 2]); drawResults(); }));
+                const row = line(x, up, down, iconButton('close', t('delete') + ': ' + x.title, () => { mine.titles = mine.titles.filter((_, n) => n !== i); drawList([Math.min(i, mine.titles.length - 1), 2]); drawResults(); }));
+                row.prepend(grip());
+                return row;
             }));
             if (!mine.titles.length) list.append(el('p', 'hr-line hr-dim', t('noTitles')));
             else if (focus) { const b = list.children[focus[0]].querySelectorAll('.hr-icon'); (b[focus[1]].disabled ? b[1 - focus[1]] : b[focus[1]]).focus(); }
@@ -320,6 +387,7 @@
         };
         box.append(el('summary', 'hr-sidetitle', t('paste')), el('p', 'hr-note', t('pasteHint')), area, go, note);
         box.open = !!mine.paste || !mine.titles.length;
+        sortable(list, (from, to) => { mine.titles = move(mine.titles, from, to); drawList(); });
         drawList(); drawResults();
         const search = el('div', 'hr-finder');
         search.append(find, results);
