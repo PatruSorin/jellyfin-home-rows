@@ -3,17 +3,20 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.8.0.0</Version>
+    <Version>1.9.0.0</Version>
     <AssemblyName>Jellyfin.Plugin.HomeRows</AssemblyName>
     <RootNamespace>Jellyfin.Plugin.HomeRows</RootNamespace>
     <DebugType>none</DebugType>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The server does not have the Anthropic library, so it goes next to the plugin. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <!-- The server already ships these, so they must not be copied next to the plugin. -->
     <PackageReference Include="Jellyfin.Controller" Version="12.0.0"><ExcludeAssets>runtime</ExcludeAssets></PackageReference>
     <PackageReference Include="Jellyfin.Model" Version="12.0.0"><ExcludeAssets>runtime</ExcludeAssets></PackageReference>
+    <PackageReference Include="Anthropic" Version="13.25.0" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>

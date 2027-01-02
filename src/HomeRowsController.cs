@@ -8,7 +8,7 @@ namespace Jellyfin.Plugin.HomeRows;
 
 [ApiController]
 [Route("HomeRows")]
-public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
+public class HomeRowsController(ArrClient arr, ListStore store, AiChat chat) : ControllerBase
 {
     private const string Admin = "RequiresElevation";
     private const string Service = "{service:regex(^(radarr|sonarr)$)}";
@@ -44,6 +44,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
             ["genreRows"] = Math.Clamp(c.GenreRows, 0, 30),
             ["becauseRows"] = Math.Clamp(c.BecauseRows, 0, 8),
             ["cardsPerRow"] = Math.Clamp(c.CardsPerRow, 5, 40),
+            ["ai"] = AiChat.IsConfigured ? AiChat.Service : string.Empty,
             ["hideGenres"] = new JsonArray([.. hidden.Select(h => (JsonNode)h)])
         });
     }
@@ -62,6 +63,26 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
     [HttpDelete("Lists")]
     [Authorize(Policy = Admin)]
     public ActionResult ResetLists([FromQuery] string revision) => Change(() => store.Reset(revision));
+
+    /// <summary>Checks the key for the AI chat.</summary>
+    [HttpGet("Chat/Test")]
+    [Authorize(Policy = Admin)]
+    public Task<ActionResult> TestChat(CancellationToken ct) => Run(async () =>
+    {
+        if (AiChat.IsConfigured)
+        {
+            await chat.TestAsync(ct).ConfigureAwait(false);
+        }
+
+        return new JsonObject { ["configured"] = AiChat.IsConfigured, ["service"] = AiChat.Service };
+    });
+
+    /// <summary>The AI's answer to a conversation about a list, for any signed-in user. Saving a top list stays with administrators.</summary>
+    [HttpPost("Chat")]
+    [Authorize]
+    [RequestSizeLimit(400_000)]
+    public Task<ActionResult> Chat([FromBody] JsonObject request, CancellationToken ct)
+        => Run(() => chat.AnswerAsync(request["messages"] as JsonArray, ct));
 
     [HttpGet("Requests")]
     [Authorize(Policy = Admin)]
@@ -476,7 +497,7 @@ public class HomeRowsController(ArrClient arr, ListStore store) : ControllerBase
         {
             return Json(await action().ConfigureAwait(false));
         }
-        catch (ArrException e)
+        catch (ShownException e)
         {
             var result = Json(new JsonObject { ["error"] = e.ToJson() });
             result.StatusCode = StatusCodes.Status502BadGateway;

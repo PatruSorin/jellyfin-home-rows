@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.9.0.0",
+        "changelog": "New row above Trending with the movies added to the server last. Every user can have a list of titles made by chatting with an AI, next to Top lists; administrators can save it as a top list. To turn it on, add a key for Groq (has a free plan) or Claude in the settings.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.9.0.0.zip",
+        "checksum": "ba2878e09a1fbad394df7bc3b97f34ec",
+        "timestamp": "2027-01-02T12:52:17Z"
+      },
+      {
         "version": "1.8.0.0",
         "changelog": "Everything is shown in the language chosen in Jellyfin (English or Romanian): tags, genre names, ratings, dates, error messages and the settings page. Words that Jellyfin has itself now come from its own translations.",
         "targetAbi": "12.0.0.0",

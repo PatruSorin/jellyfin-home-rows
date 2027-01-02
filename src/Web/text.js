@@ -7,7 +7,7 @@
 
     // Our name -> the name in Jellyfin's translation files.
     const JELLYFIN = {
-        movie: 'Movie', tv: 'Series', movies: 'Movies', series: 'TypeOptionPluralSeries', because: 'RecommendationBecauseYouWatched', close: 'ButtonClose', more: 'ButtonMore', edit: 'Edit',
+        movie: 'Movie', tv: 'Series', movies: 'Movies', series: 'TypeOptionPluralSeries', because: 'RecommendationBecauseYouWatched', latest: 'HeaderLatestMovies', send: 'ButtonSend', close: 'ButtonClose', more: 'ButtonMore', edit: 'Edit',
         all: 'All', downloads: 'DownloadManager', specials: 'OptionSpecialEpisode', get: 'Download', name: 'LabelName', save: 'Save', cancel: 'ButtonCancel', genre: 'Genre',
         language: 'LabelOriginalLanguage', addOne: 'Add', copy: 'Copy', copied: 'Copied', back: 'ButtonBack', 'delete': 'Delete'
     };
@@ -15,7 +15,7 @@
     const TEXT = {
         en: {
             common: {
-                loading: 'Loading…', failed: 'That did not work. Try again in a moment.'
+                loading: 'Loading…', ai: 'Create with AI', failed: 'That did not work. Try again in a moment.'
             },
             home: {
                 trending: 'Trending now', lists: 'Top lists', request: 'Request', requested: 'Requested', onServer: 'On the server', cancel: 'Remove request',
@@ -67,7 +67,11 @@
                 addedCount: 'Added: {0}.', notFound: 'Not found, still in the box: {0}. Check the spelling and the year.', titles: 'Titles ({0})',
                 noTitles: 'No titles yet. Search above or paste a list.', titleKind: '{0} titles', upTo: 'until {0}', since: 'since {0}', votes: '{0}+ votes',
                 jsonHint: 'This is the file {0}. Changing it here checks it first. Titles need only a name and a year; the rest is looked up when you save.',
-                badJson: 'This is not valid JSON: {0}', missing: 'Not found and left out: {0}.'
+                badJson: 'This is not valid JSON: {0}', missing: 'Not found and left out: {0}.',
+                newChat: 'New chat', useList: 'Use this list', thinking: 'Thinking… This can take up to a minute.', chatLabel: 'Your message',
+                chatExample: 'For example: 20 heist films, best first, nothing before 1990',
+                chatHint: 'Describe the list you want, then keep talking to change it. Your messages are sent to {0}.',
+                chatSave: '“Use this list” opens it in the editor; nothing is saved until you save it there.', showTitles: 'Show titles'
             },
             settings: {
                 intro: 'The home rows use the Seerr connection of Jellyfin Enhanced. Radarr and Sonarr are needed for the Requests page.',
@@ -77,7 +81,9 @@
                 becauseRows: '"Because you watched" rows', perRow: 'Titles per row', hideGenres: 'Genres to hide, separated by commas', saveTest: 'Save and test connections',
                 testing: 'Testing connections…', notSetUp: '{0}: not set up here or in Jellyfin Enhanced', connected: '{0}: connected to {1} (version {2})',
                 fromEnhanced: 'the settings come from Jellyfin Enhanced', manyServers: 'it has {0} servers, the first one is used', noConnection: 'could not connect',
-                notSaved: 'The settings could not be saved.'
+                notSaved: 'The settings could not be saved.', aiTitle: 'AI chat', aiKey: '{0} API key', aiService: 'Who answers', aiGroq: 'Groq (has a free plan)', aiClaude: 'Claude (each answer is billed)',
+                aiIntro: 'Optional. With a key, every user can have lists of titles made from a description; only administrators can save them as top lists. Get a key for Groq at console.groq.com, or for Claude at platform.claude.com. All users share the limits and the costs of that account.',
+                aiReady: '{0}: connected', aiOff: '{0}: no API key, so the AI chat is off'
             },
             errors: {
                 needsBoth: '{0} needs both an address and an API key in the Home Rows settings.', badAddress: 'The {0} address is not valid. It should look like http://192.168.1.10:7878',
@@ -91,12 +97,15 @@
                 changed: 'The lists were changed somewhere else in the meantime. Open this page again to see them.', cannotRead: 'Jellyfin could not read the file with the lists.',
                 cannotWrite: 'Jellyfin could not write the file with the lists. Check the permissions of its configurations folder.', badJson: 'invalid JSON on line {0}.',
                 notArray: 'This has to be a JSON array of lists.', tooManyLists: 'There can be at most {0} lists.', noName: 'List {0} has no name.',
-                tooManyTitles: '“{0}” has more than {1} titles.', needsContent: '“{0}” needs either "titles" or a "rule".'
+                tooManyTitles: '“{0}” has more than {1} titles.', needsContent: '“{0}” needs either "titles" or a "rule".',
+                noAiKey: 'The AI chat is not set up. An administrator can add an API key in Dashboard > Plugins > Home Rows.', aiRefused: 'The AI declined this request. Try describing the list differently.',
+                aiNoAnswer: 'The AI did not give a usable answer. Try again, or ask for a shorter list.', aiTooLong: 'This conversation has become too long. Start a new chat.',
+                aiBusy: 'The AI is too busy, or the limit of the account is reached. Try again in a minute.', aiNoConnection: 'Jellyfin could not connect to the AI. Check the internet connection of the server.'
             }
         },
         ro: {
             common: {
-                loading: 'Se încarcă…', failed: 'Nu a funcționat. Încearcă din nou peste câteva momente.'
+                loading: 'Se încarcă…', ai: 'Creează cu AI', failed: 'Nu a funcționat. Încearcă din nou peste câteva momente.'
             },
             home: {
                 trending: 'În tendințe acum', lists: 'Topuri', request: 'Solicită', requested: 'Solicitat', onServer: 'Pe server', cancel: 'Renunță la solicitare',
@@ -148,7 +157,11 @@
                 addedCount: 'Adăugate: {0}.', notFound: 'Negăsite, au rămas în casetă: {0}. Verifică numele și anul.', titles: 'Titluri ({0})',
                 noTitles: 'Încă nu sunt titluri. Caută mai sus sau lipește o listă.', titleKind: '{0} titluri', upTo: 'până în {0}', since: 'din {0}', votes: 'peste {0} voturi',
                 jsonHint: 'Acesta este fișierul {0}. Modificările de aici sunt verificate întâi. Titlurile au nevoie doar de nume și an; restul se caută la salvare.',
-                badJson: 'Nu este JSON valid: {0}', missing: 'Negăsite și omise: {0}.'
+                badJson: 'Nu este JSON valid: {0}', missing: 'Negăsite și omise: {0}.',
+                newChat: 'Conversație nouă', useList: 'Folosește lista', thinking: 'Se gândește… Poate dura până la un minut.', chatLabel: 'Mesajul tău',
+                chatExample: 'De exemplu: 20 de filme cu jafuri, cele mai bune primele, nimic dinainte de 1990',
+                chatHint: 'Descrie lista dorită, apoi continuă conversația pentru a o schimba. Mesajele tale sunt trimise la {0}.',
+                chatSave: '„Folosește lista” o deschide în editor; nimic nu se salvează până nu salvezi acolo.', showTitles: 'Arată titlurile'
             },
             settings: {
                 intro: 'Rândurile de pe pagina principală folosesc conexiunea Seerr din Jellyfin Enhanced. Radarr și Sonarr sunt necesare pentru pagina Solicitări.',
@@ -158,7 +171,9 @@
                 genreRows: 'Rânduri cu genuri', becauseRows: 'Rânduri „Pentru că ai vizionat”', perRow: 'Titluri pe rând', hideGenres: 'Genuri de ascuns, separate prin virgulă',
                 saveTest: 'Salvează și testează conexiunile', testing: 'Se testează conexiunile…', notSetUp: '{0}: neconfigurat aici sau în Jellyfin Enhanced',
                 connected: '{0}: conectat la {1} (versiunea {2})', fromEnhanced: 'setările vin din Jellyfin Enhanced', manyServers: 'are {0} servere, se folosește primul',
-                noConnection: 'nu s-a putut conecta', notSaved: 'Setările nu au putut fi salvate.'
+                noConnection: 'nu s-a putut conecta', notSaved: 'Setările nu au putut fi salvate.', aiTitle: 'Chat AI', aiKey: 'Cheia API {0}', aiService: 'Cine răspunde', aiGroq: 'Groq (are un plan gratuit)', aiClaude: 'Claude (fiecare răspuns se plătește)',
+                aiIntro: 'Opțional. Cu o cheie, orice utilizator poate crea liste de titluri dintr-o descriere; doar administratorii le pot salva ca topuri. Cheia pentru Groq se obține de la console.groq.com, iar pentru Claude de la platform.claude.com. Toți utilizatorii împart limitele și costurile acelui cont.',
+                aiReady: '{0}: conectat', aiOff: '{0}: fără cheie API, deci chatul AI este oprit'
             },
             errors: {
                 needsBoth: '{0} are nevoie și de adresă, și de cheia API în setările Home Rows.', badAddress: 'Adresa {0} nu este validă. Ar trebui să arate ca http://192.168.1.10:7878',
@@ -172,7 +187,10 @@
                 changed: 'Listele au fost modificate între timp în altă parte. Deschide din nou pagina pentru a le vedea.', cannotRead: 'Jellyfin nu a putut citi fișierul cu liste.',
                 cannotWrite: 'Jellyfin nu a putut scrie fișierul cu liste. Verifică permisiunile folderului de configurări.', badJson: 'JSON nevalid pe linia {0}.',
                 notArray: 'Trebuie să fie un șir JSON de liste.', tooManyLists: 'Pot fi cel mult {0} liste.', noName: 'Lista {0} nu are nume.',
-                tooManyTitles: '„{0}” are mai mult de {1} titluri.', needsContent: '„{0}” are nevoie fie de „titles”, fie de „rule”.'
+                tooManyTitles: '„{0}” are mai mult de {1} titluri.', needsContent: '„{0}” are nevoie fie de „titles”, fie de „rule”.',
+                noAiKey: 'Chatul AI nu este configurat. Un administrator poate adăuga o cheie API în Panou de control > Pluginuri > Home Rows.', aiRefused: 'AI-ul a refuzat cererea. Încearcă să descrii lista altfel.',
+                aiNoAnswer: 'AI-ul nu a dat un răspuns utilizabil. Încearcă din nou sau cere o listă mai scurtă.', aiTooLong: 'Conversația a devenit prea lungă. Începe una nouă.',
+                aiBusy: 'AI-ul este prea solicitat sau s-a atins limita contului. Încearcă din nou peste un minut.', aiNoConnection: 'Jellyfin nu s-a putut conecta la AI. Verifică conexiunea la internet a serverului.'
             }
         }
     };

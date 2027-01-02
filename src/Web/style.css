@@ -178,6 +178,16 @@ textarea.hr-input { display: block; padding: 10px 12px; line-height: 21px; resiz
 .hr-paste .hr-pill { margin-top: 10px; }
 @media (min-width: 1000px) { .hr-two { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } }
 
+/* The chat that makes a top list. The box for messages reaches into the 5em that a page has at its end. */
+.hr-chat { display: flex; flex-direction: column; gap: 18px; max-width: 760px; }
+.hr-turn { align-self: stretch; scroll-margin-top: calc(var(--hr-top, 0px) + 16px); }
+.hr-mine { display: flex; justify-content: flex-end; }
+.hr-bubble { width: fit-content; max-width: 85%; margin: 0 0 10px; border-radius: 18px; padding: 10px 15px; background: var(--hr-surface); font-size: 15px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hr-mine .hr-bubble { margin: 0; background: #0a6cdf; }
+.hr-page .hr-chatlist { max-height: 380px; overflow-y: auto; margin-bottom: 12px; }
+.hr-chatform { position: sticky; bottom: -5em; z-index: 2; display: flex; align-items: flex-end; gap: 10px; max-width: 760px; padding: 10px 0; background: var(--hr-bg); }
+.hr-chatform .hr-input { flex: 1; min-width: 0; resize: none; }
+
 /* Details sheet */
 .hr-backdrop { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .5); animation: hr-fade .2s; }
 .hr-sheet { width: 100%; max-width: 680px; max-height: 100%; overflow-y: auto; border-radius: 22px; padding: 22px; background: rgba(30, 30, 32, .86); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .16), 0 30px 80px rgba(0, 0, 0, .6); animation: hr-rise .35s var(--hr-ease); }

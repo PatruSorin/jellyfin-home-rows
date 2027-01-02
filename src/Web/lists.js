@@ -1,4 +1,4 @@
-/* Home Rows: the page where administrators add, edit, reorder and delete the top lists. */
+/* Home Rows: the page where administrators add, edit, reorder and delete the top lists, and the AI chat for everyone. */
 (function () {
     'use strict';
     const HR = window.HomeRows;
@@ -93,14 +93,15 @@
         say(note, message || '');
         if (state.error) say(note, t('broken', HR.message(state.error)), true);
 
-        const add = button('hr-pill hr-primary', t('add')), json = button('hr-pill', t('json')), reset = button('hr-pill', t('reset'));
+        const add = button('hr-pill hr-primary', t('add')), ai = button('hr-pill', t('ai')), json = button('hr-pill', t('json')), reset = button('hr-pill', t('reset'));
         add.onclick = () => editor(-1);
+        ai.onclick = () => chatPage();
         json.onclick = asJson;
         confirmed(reset, t('resetSure'), async () => {
             try { changed(await send({ type: 'DELETE', url: api().getUrl('/HomeRows/Lists', { revision: state.revision }) })); lists = state.lists; draw(); reset.hidden = true; say(note, t('saved')); } catch (e) { say(note, e.message, true); }
         });
         reset.hidden = !state.custom;
-        tools.append(add, json, reset);
+        tools.append(add, ai, json, reset);
 
         let lists = state.lists;
         const change = async (next, focus) => {
@@ -133,13 +134,14 @@
 
     // ---------- One list ----------
     // What was not saved yet survives closing the page: opening it again continues there.
-    function editor(index) {
-        const from = index < 0 ? { name: '', rule: { media: 'movie', order: 'best', minVotes: 500 } } : state.lists[index];
+    // made: a list from the AI chat. It counts as not saved yet, and leaving it leads back to the chat.
+    function editor(index, made) {
+        const from = made || (index < 0 ? { name: '', rule: { media: 'movie', order: 'best', minVotes: 500 } } : state.lists[index]);
         draft = {
-            index, was: from, name: index < 0 ? '' : HR.listName(from), kind: from.titles ? 'chosen' : 'auto', ranked: !!from.ranked,
+            index, was: from, name: made ? made.name : index < 0 ? '' : HR.listName(from), made: !!made, kind: from.titles ? 'chosen' : 'auto', ranked: !!from.ranked,
             rule: Object.assign({ media: 'movie', order: 'best' }, from.rule), titles: (from.titles || []).slice(), paste: ''
         };
-        draft.start = JSON.stringify(result());
+        draft.start = made ? '' : JSON.stringify(result());
         drawEditor();
     }
     const clean = r => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== '' && v != null));
@@ -170,7 +172,7 @@
             try { await save(lists); if (draft === mine) draft = null; if (note.isConnected) manager(t('saved')); } catch (e) { say(note, e.message, true); }
             saveIt.disabled = false;
         };
-        const leave = () => { draft = null; manager(); };
+        const leave = () => { draft = null; if (mine.made) chatPage(); else manager(); };
         cancel.onclick = () => {
             if (JSON.stringify(result()) === mine.start) return leave();
             confirmed(cancel, t('discard'), leave);
@@ -182,7 +184,7 @@
         const drawBody = () => { hint.textContent = t(mine.kind === 'auto' ? 'autoHint' : 'chosenHint'); body.replaceChildren(...(mine.kind === 'auto' ? ruleForm(mine) : titleForm(mine))); };
         HR.showPage(mine.index < 0 ? t('add') : mine.name, [actions, top, hint, body]);
         drawBody();
-        if (mine.index < 0) name.focus();
+        if (mine.index < 0 && !mine.made) name.focus();
     }
 
     // ----- Automatic -----
@@ -328,6 +330,103 @@
         return [columns];
     }
 
+    // ---------- Making a list by chatting with an AI ----------
+    // The conversation stays until the page is reloaded. The server keeps nothing, so all of it goes along each time.
+    const newChat = () => ({ who: api().getCurrentUserId(), turns: [], text: '', note: '', busy: false });
+    let chat = null, redraw = () => { /* no chat on the page */ };
+
+    async function ask(mine) {
+        const text = mine.text.trim(), last = mine.turns[mine.turns.length - 1];
+        if (!text || mine.busy) return;
+        const missing = last && last.missing.length ? '\n\n[Not found: ' + last.missing.map(written).join(', ') + ']' : '';
+        const turn = { mine: true, text, sent: text + missing };
+        const show = (note, bad) => { mine.note = note; mine.bad = bad; if (chat === mine) redraw(); };
+        mine.turns.push(turn);
+        mine.text = '';
+        mine.busy = true;
+        show(t('thinking'));
+        try {
+            const a = await send({
+                type: 'POST', url: api().getUrl('/HomeRows/Chat'), contentType: 'application/json',
+                data: JSON.stringify({ messages: mine.turns.map(x => ({ role: x.mine ? 'user' : 'assistant', text: x.sent })) })
+            });
+            // Only titles that exist are shown; the lookup also brings their posters.
+            const r = a.titles.length ? await HR.findTitles(a.titles, (n, all) => show(t('looking', n + '/' + all))).catch(() => { throw new Error(t('failed')); }) : { titles: [], missing: [] };
+            const titles = r.titles.filter((x, i) => r.titles.findIndex(y => same(x, y)) === i);
+            mine.turns.push({ text: a.reply, sent: JSON.stringify(a), name: a.name, ranked: a.ranked, titles, missing: r.missing });
+            mine.busy = false;
+            show('');
+        } catch (e) {
+            // The question goes back into the box, so that it can be sent again.
+            mine.turns.pop();
+            mine.text = mine.text || text;
+            mine.busy = false;
+            show(e.message, true);
+        }
+    }
+
+    async function chatPage() {
+        const boss = await HR.isAdmin();
+        if (!chat || chat.who !== api().getCurrentUserId()) chat = newChat();   // nobody sees what another user wrote
+        const thread = el('div', 'hr-chat'), note = noteEl(), form = el('form', 'hr-chatform'), area = el('textarea', 'hr-input');
+        const go = el('button', 'hr-pill hr-primary', t('send')), fresh = button('hr-pill', t('newChat')), back = button('hr-pill', t('back')), tools = el('div', 'hr-tools hr-start');
+        thread.setAttribute('role', 'log');
+        go.type = 'submit';
+        area.rows = 2; area.maxLength = 4000; area.placeholder = t('chatExample'); area.setAttribute('aria-label', t('chatLabel'));
+        area.oninput = () => { chat.text = area.value; };
+        area.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(chat); } };
+        form.onsubmit = e => { e.preventDefault(); ask(chat); area.focus(); };
+        back.hidden = !boss;
+        back.onclick = () => manager();
+        let hint = '';
+        send({ type: 'GET', url: api().getUrl('/HomeRows/Settings') }).then(s => { hint = s.ai ? t('chatHint', s.ai) + (boss ? ' ' + t('chatSave') : '') : HR.message({ key: 'noAiKey' }); draw(); }, () => { /* sending will tell */ });
+        fresh.onclick = () => { chat = newChat(); draw(); area.focus(); };
+
+        const bubble = x => {
+            const box = el('div', 'hr-turn' + (x.mine ? ' hr-mine' : ''));
+            if (x.text) box.append(el('p', 'hr-bubble', x.text));
+            if (x.mine || !(x.titles.length || x.missing.length)) return box;
+            const list = el('div', 'hr-list hr-chatlist');
+            list.append(...x.titles.map((y, i) => {
+                const row = el('div', 'hr-item hr-compact'), main = el('span', 'hr-itemmain');
+                main.append(el('span', 'hr-itemtitle', (x.ranked ? i + 1 + '. ' : '') + y.title), el('span', 'hr-dim hr-small', [y.year, HR.t(y.type), y.rating && '★ ' + HR.number(y.rating, 1)].filter(Boolean).join('  ·  ')));
+                row.append(image(y.poster), main);
+                return row;
+            }));
+            if (x.titles.length) {
+                const made = { name: x.name || t('ai'), ranked: x.ranked, titles: x.titles }, actions = el('div', 'hr-actions');
+                const open = button('hr-pill' + (boss ? '' : ' hr-primary'), t('showTitles')), use = button('hr-pill hr-primary', t('useList'));
+                open.onclick = () => HR.openPage(made);
+                use.onclick = () => editor(-1, made);
+                actions.append(...(boss ? [use, open] : [open]));
+                box.append(el('h2', 'hr-grouptitle', [x.name, t('titleKind', x.titles.length)].filter(Boolean).join('  ·  ')), list, actions);
+            }
+            if (x.missing.length) box.append(el('p', 'hr-note', t('missing', x.missing.map(written).join(', '))));
+            return box;
+        };
+        let shown = null;
+        const draw = () => {
+            if (!thread.isConnected) return;
+            // Only what is new is added, so that lists scrolled halfway stay where they are.
+            if (shown !== chat || thread.children.length > chat.turns.length) thread.replaceChildren();
+            shown = chat;
+            const added = chat.turns.slice(thread.children.length).map(bubble);
+            thread.append(...added);
+            if (area.value !== chat.text) area.value = chat.text;
+            go.disabled = chat.busy;
+            fresh.hidden = !chat.turns.length;
+            say(note, chat.note || (chat.turns.length ? '' : hint), chat.bad);
+            // The last question goes to the top, with its answer below it.
+            if (added.length) [...thread.querySelectorAll('.hr-mine')].pop().scrollIntoView();
+        };
+        redraw = draw;
+        tools.append(back, fresh);
+        form.append(area, go);
+        HR.showPage(t('ai'), [tools, thread, note, form]);
+        draw();
+        area.focus();
+    }
+
     // ---------- Everything as JSON ----------
     function asJson() {
         const area = el('textarea', 'hr-input hr-code'), note = noteEl(), tools = el('div', 'hr-tools hr-start hr-stick');
@@ -362,6 +461,7 @@
         HR.showPage(t('json'), [tools, el('p', 'hr-note', t('jsonHint', state.file)), area]);
     }
 
+    HR.askAi = chatPage;
     HR.editLists = async () => {
         if (!await HR.isAdmin()) return;
         if (!draft || JSON.stringify(result()) === draft.start) return manager();

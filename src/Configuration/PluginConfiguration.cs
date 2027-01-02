@@ -18,6 +18,13 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public string SonarrPublicUrl { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets who answers in the AI chat: "groq" or "claude". Without a key for it the chat is off.</summary>
+    public string AiService { get; set; } = "groq";
+
+    public string GroqApiKey { get; set; } = string.Empty;
+
+    public string AnthropicApiKey { get; set; } = string.Empty;
+
     public int GenreRows { get; set; } = 8;
 
     public int BecauseRows { get; set; } = 2;

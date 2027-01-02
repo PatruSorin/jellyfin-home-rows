@@ -2,7 +2,7 @@
 <html>
 <head><title>Home Rows</title></head>
 <body>
-<div id="HomeRowsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button">
+<div id="HomeRowsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select">
     <div data-role="content">
         <div class="content-primary">
             <form id="HomeRowsForm">
@@ -21,6 +21,12 @@
                 <div class="inputContainer"><input is="emby-input" type="password" id="SonarrApiKey" data-label="apiKey" data-app="Sonarr" autocomplete="off"></div>
                 <div class="inputContainer"><input is="emby-input" type="url" id="SonarrPublicUrl" data-label="publicUrl" data-app="Sonarr"></div>
 
+                <h2 data-text="aiTitle"></h2>
+                <p data-text="aiIntro"></p>
+                <div class="selectContainer"><select is="emby-select" id="AiService" data-label="aiService"><option value="groq" data-text="aiGroq"></option><option value="claude" data-text="aiClaude"></option></select></div>
+                <div class="inputContainer"><input is="emby-input" type="password" id="GroqApiKey" data-label="aiKey" data-app="Groq" autocomplete="off"></div>
+                <div class="inputContainer"><input is="emby-input" type="password" id="AnthropicApiKey" data-label="aiKey" data-app="Claude" autocomplete="off"></div>
+
                 <h2 data-text="homePage"></h2>
                 <div class="inputContainer"><input is="emby-input" type="number" id="GenreRows" min="0" max="30" data-label="genreRows"></div>
                 <div class="inputContainer"><input is="emby-input" type="number" id="BecauseRows" min="0" max="8" data-label="becauseRows"></div>
@@ -35,7 +41,7 @@
         (function () {
             const id = '53d67a2e-35c9-4f69-b49b-2e7d42f82fb8';
             const page = document.querySelector('#HomeRowsConfigPage');
-            const text = ['RadarrUrl', 'RadarrApiKey', 'RadarrPublicUrl', 'SonarrUrl', 'SonarrApiKey', 'SonarrPublicUrl', 'HideGenres'];
+            const text = ['RadarrUrl', 'RadarrApiKey', 'RadarrPublicUrl', 'SonarrUrl', 'SonarrApiKey', 'SonarrPublicUrl', 'AiService', 'GroqApiKey', 'AnthropicApiKey', 'HideGenres'];
             const numbers = ['GenreRows', 'BecauseRows', 'CardsPerRow'];
             const field = name => page.querySelector('#' + name);
 
@@ -67,10 +73,21 @@
                 }
             }
 
+            async function testAi() {
+                try {
+                    const r = await ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('/HomeRows/Chat/Test'), dataType: 'json' });
+                    return t(r.configured ? 'aiReady' : 'aiOff', r.service);
+                } catch (e) {
+                    let message = t('noConnection');
+                    try { message = HR.message((await e.json()).error) || message; } catch { /* no details sent */ }
+                    return 'AI: ' + message;
+                }
+            }
+
             async function testAll() {
                 const out = page.querySelector('#HomeRowsResult');
                 out.textContent = t('testing');
-                out.textContent = (await Promise.all([test('radarr', 'Radarr'), test('sonarr', 'Sonarr')])).join('\n');
+                out.textContent = (await Promise.all([test('radarr', 'Radarr'), test('sonarr', 'Sonarr'), testAi()])).join('\n');
             }
 
             page.querySelector('#HomeRowsForm').addEventListener('submit', async e => {

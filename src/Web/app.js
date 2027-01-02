@@ -4,9 +4,9 @@
     if (window.__homeRows) return;
     window.__homeRows = true;
 
-    // The first four are replaced by the values from the plugin's settings page.
+    // The first five are replaced by the values from the plugin's settings page.
     const CONFIG = {
-        genreRows: 8, becauseRows: 2, cardsPerRow: 20, hideGenres: [],
+        genreRows: 8, becauseRows: 2, cardsPerRow: 20, hideGenres: [], ai: '',
         minVotes: 100,           // skip obscure suggestions with fewer TMDB votes
         imageBase: 'https://image.tmdb.org/t/p/w342', backdropBase: 'https://image.tmdb.org/t/p/w780'
     };
@@ -250,6 +250,16 @@
         if (n === 1 && all.length && !films.length) throw Object.assign(new Error('language ignored'), { outdated: true });
         const cards = films.map(r => fromSeerr(r, lib));
         return { cards: n === 1 ? lib.items.filter(isRomanian).map(fromLibrary).concat(cards) : cards, end: !all.length };
+    }
+
+    // One page of the films in the library, the ones added last first. Asked for each time, so a new film shows at once.
+    async function latestPage(n, size) {
+        const r = await api().getItems(userId(), {
+            IncludeItemTypes: 'Movie', Recursive: true, Fields: 'ProviderIds,Genres,ProductionLocations', SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending',
+            EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableTotalRecordCount: false, StartIndex: (n - 1) * size, Limit: size
+        });
+        const items = r.Items || [];
+        return { cards: items.map(fromLibrary), end: items.length < size };
     }
 
     async function feedPage(path, n) {
@@ -664,21 +674,27 @@
         if (who() === me && Object.keys(found).length) keep('tiles', found, me);
     }
 
-    // The tiles of the top lists, and for administrators the way to change them.
+    // The tiles of the top lists, the AI chat if it is set up, and for administrators the way to change the lists.
+    let settingsLoaded = Promise.resolve();
     async function drawTiles(row) {
         const lists = topLists || [], tiles = lists.map((l, i) => tileEl(listName(l), i, () => openPage(l)));
-        const boss = await isAdmin();
+        const [boss] = await Promise.all([isAdmin(), settingsLoaded]);
         if (topLists && lists !== topLists) return;   // changed meanwhile and drawn again
         [...row.children].slice(1).forEach(e => e.remove());
-        const head = row.firstChild, had = head.querySelector('.hr-editlists');
-        if (had) had.remove();
+        const head = row.firstChild, chat = !!CONFIG.ai && !!HR.askAi;
+        head.querySelectorAll('.hr-editlists').forEach(e => e.remove());
+        if (chat) {
+            const b = button('hr-editlists', t('ai'));
+            b.onclick = () => HR.askAi();
+            head.append(b);
+        }
         if (boss && window.HomeRows.editLists) {
             const b = button('hr-editlists', t('edit'));
             b.setAttribute('aria-label', t('edit') + ': ' + t('lists'));
             b.onclick = () => window.HomeRows.editLists();
             head.append(b);
         }
-        row.hidden = !lists.length && !boss;
+        row.hidden = !lists.length && !boss && !chat;
         if (!lists.length) return;
         fillRow(row, tiles);
         whenNear(row, () => tileImages(lists, tiles).catch(e => console.warn('[Home Rows] pictures', e)));
@@ -1023,11 +1039,16 @@
 
     // The rows stand on the page at once and fill on their own; none waits for another.
     function build() {
-        const settings = Promise.resolve(api().ajax({ type: 'GET', url: api().getUrl('/HomeRows/Settings'), dataType: 'json' }))
+        const settings = settingsLoaded = Promise.resolve(api().ajax({ type: 'GET', url: api().getUrl('/HomeRows/Settings'), dataType: 'json' }))
             .then(s => Object.assign(CONFIG, s), e => console.warn('[Home Rows] using default settings', e));
         library().catch(() => { /* reported below */ });   // started first, everything needs it
         const box = el('div', 'hr-root');
         box.id = 'home-rows';
+
+        box.append(rowEl(t('latest'), async () => {
+            await settings;
+            return unique((await latestPage(1, CONFIG.cardsPerRow)).cards);
+        }, () => openFeed(t('latest'), n => latestPage(n, 60)), true));
 
         box.append(rowEl(t('trending'), async () => {
             const [lib, one, two] = await Promise.all([library(), seerr('/discover/trending?page=1', true), seerr('/discover/trending?page=2', true).catch(() => []), settings]);
