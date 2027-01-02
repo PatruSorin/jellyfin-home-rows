@@ -252,14 +252,37 @@
         return { cards: n === 1 ? lib.items.filter(isRomanian).map(fromLibrary).concat(cards) : cards, end: !all.length };
     }
 
-    // One page of the films in the library, the ones added last first. Asked for each time, so a new film shows at once.
-    async function latestPage(n, size) {
-        const r = await api().getItems(userId(), {
-            IncludeItemTypes: 'Movie', Recursive: true, Fields: 'ProviderIds,Genres,ProductionLocations', SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending',
-            EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableTotalRecordCount: false, StartIndex: (n - 1) * size, Limit: size
-        });
-        const items = r.Items || [];
-        return { cards: items.map(fromLibrary), end: items.length < size };
+    // What was added to the library last: films by their own date, series by that of their newest episode.
+    // Gives a function for the next titles. Asked for each time, so that something new shows at once.
+    function latestFeed(size) {
+        const source = (type, sort, date) => {
+            let start = 0, end = false, items = [];
+            return {
+                async fill() {
+                    if (items.length || end) return;
+                    const r = await api().getItems(userId(), {
+                        IncludeItemTypes: type, Recursive: true, Fields: 'ProviderIds,Genres,ProductionLocations,DateCreated,DateLastMediaAdded', SortBy: sort + ',SortName', SortOrder: 'Descending,Ascending',
+                        EnableImageTypes: 'Primary', ImageTypeLimit: 1, EnableTotalRecordCount: false, StartIndex: start, Limit: size
+                    });
+                    items = r.Items || [];
+                    start += items.length;
+                    end = items.length < size;
+                },
+                date: () => items.length ? date(items[0]) || '' : null,
+                take: () => items.shift()
+            };
+        };
+        const films = source('Movie', 'DateCreated', i => i.DateCreated), series = source('Series', 'DateLastContentAdded', i => i.DateLastMediaAdded);
+        return async () => {
+            const cards = [];
+            while (cards.length < size) {
+                await Promise.all([films.fill(), series.fill()]);
+                const a = films.date(), b = series.date();
+                if (a === null && b === null) return { cards, end: true };
+                cards.push(fromLibrary((b === null || (a !== null && a >= b) ? films : series).take()));
+            }
+            return { cards, end: false };
+        };
     }
 
     async function feedPage(path, n) {
@@ -1047,8 +1070,8 @@
 
         box.append(rowEl(t('latest'), async () => {
             await settings;
-            return unique((await latestPage(1, CONFIG.cardsPerRow)).cards);
-        }, () => openFeed(t('latest'), n => latestPage(n, 60)), true));
+            return unique((await latestFeed(CONFIG.cardsPerRow)()).cards);
+        }, () => openFeed(t('latest'), latestFeed(60)), true));
 
         box.append(rowEl(t('trending'), async () => {
             const [lib, one, two] = await Promise.all([library(), seerr('/discover/trending?page=1', true), seerr('/discover/trending?page=2', true).catch(() => []), settings]);

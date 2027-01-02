@@ -7,7 +7,7 @@
 
     // Our name -> the name in Jellyfin's translation files.
     const JELLYFIN = {
-        movie: 'Movie', tv: 'Series', movies: 'Movies', series: 'TypeOptionPluralSeries', because: 'RecommendationBecauseYouWatched', latest: 'HeaderLatestMovies', send: 'ButtonSend', close: 'ButtonClose', more: 'ButtonMore', edit: 'Edit',
+        movie: 'Movie', tv: 'Series', movies: 'Movies', series: 'TypeOptionPluralSeries', because: 'RecommendationBecauseYouWatched', send: 'ButtonSend', close: 'ButtonClose', more: 'ButtonMore', edit: 'Edit',
         all: 'All', downloads: 'DownloadManager', specials: 'OptionSpecialEpisode', get: 'Download', name: 'LabelName', save: 'Save', cancel: 'ButtonCancel', genre: 'Genre',
         language: 'LabelOriginalLanguage', addOne: 'Add', copy: 'Copy', copied: 'Copied', back: 'ButtonBack', 'delete': 'Delete'
     };
@@ -18,7 +18,7 @@
                 loading: 'Loading…', ai: 'Create with AI', failed: 'That did not work. Try again in a moment.'
             },
             home: {
-                trending: 'Trending now', lists: 'Top lists', request: 'Request', requested: 'Requested', onServer: 'On the server', cancel: 'Remove request',
+                latest: 'Recently added', trending: 'Trending now', lists: 'Top lists', request: 'Request', requested: 'Requested', onServer: 'On the server', cancel: 'Remove request',
                 cancelTitle: 'Remove this request?', cancelNo: 'Keep it', cancelAsk: '“{0}” will no longer be downloaded.',
                 adminOnly: 'This request is already approved, or was made by someone else. An administrator can cancel it.', empty: 'Nothing to show here.',
                 error: 'Could not load this list from Seerr.', needUpdate: 'This list needs Jellyfin Enhanced 12.20 or newer.', topMovies: 'Top 100 movies', topShows: 'Top 100 shows',
@@ -108,7 +108,7 @@
                 loading: 'Se încarcă…', ai: 'Creează cu AI', failed: 'Nu a funcționat. Încearcă din nou peste câteva momente.'
             },
             home: {
-                trending: 'În tendințe acum', lists: 'Topuri', request: 'Solicită', requested: 'Solicitat', onServer: 'Pe server', cancel: 'Renunță la solicitare',
+                latest: 'Adăugate recent', trending: 'În tendințe acum', lists: 'Topuri', request: 'Solicită', requested: 'Solicitat', onServer: 'Pe server', cancel: 'Renunță la solicitare',
                 cancelTitle: 'Renunți la solicitare?', cancelNo: 'Păstrează', cancelAsk: '„{0}” nu va mai fi descărcat.',
                 adminOnly: 'Solicitarea este deja aprobată sau a fost făcută de altcineva. O poate anula un administrator.', empty: 'Nimic de afișat aici.',
                 error: 'Lista nu a putut fi încărcată din Seerr.', needUpdate: 'Lista necesită Jellyfin Enhanced 12.20 sau mai nou.', topMovies: 'Top 100 filme',

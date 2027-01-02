@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.9.1.0",
+        "changelog": "The Recently added row now shows series as well as movies. A series moves to the front when a new episode is added.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/PatruSorin/jellyfin-home-rows/main/dist/home-rows_1.9.1.0.zip",
+        "checksum": "a23cd246f562009c61d3edeff1ed0c16",
+        "timestamp": "2027-01-02T12:58:09Z"
+      },
+      {
         "version": "1.9.0.0",
         "changelog": "New row above Trending with the movies added to the server last. Every user can have a list of titles made by chatting with an AI, next to Top lists; administrators can save it as a top list. To turn it on, add a key for Groq (has a free plan) or Claude in the settings.",
         "targetAbi": "12.0.0.0",
